@@ -1,2 +1,794 @@
-// Placeholder; the real app is being written. Build-time constants: __VERSION__, __BUILT_AT__, __COMMIT__.
-document.getElementById('app').textContent = `Minute Man ${typeof __VERSION__ !== 'undefined' ? __VERSION__ : 'dev'}`;
+// Minute Man v2. One job: make sure you're registered, make sure you vote, and tell you who to vote for.
+//
+// Speed: the whole app is this file and styles.css, inlined into index.html by scripts/build.mjs.
+// Home is one API call (GET /api/v2/home), cached on the device, so the app paints instantly
+// (even offline, even at the drop box) and refreshes behind the scenes. Answers given offline wait
+// in an outbox and are applied on the device right away.
+//
+// Updates: web = service worker (sw.js), native = Capgo live updates (notifyAppReady below).
+// Settings -> About shows exactly which version is running.
+
+/* global __VERSION__, __BUILT_AT__, __COMMIT__ */
+const VERSION = typeof __VERSION__ !== 'undefined' ? __VERSION__ : 'dev';
+const BUILT_AT = typeof __BUILT_AT__ !== 'undefined' ? __BUILT_AT__ : '';
+const COMMIT = typeof __COMMIT__ !== 'undefined' ? __COMMIT__ : '';
+
+const Cap = window.Capacitor;
+const isNative = !!Cap?.isNativePlatform?.();
+const Plugins = Cap?.Plugins || {};
+const SITE = 'https://minute-man.careride.workers.dev';
+const API = isNative ? SITE : '';
+const WEB = isNative ? SITE : location.origin;
+
+// ---------- small helpers ----------
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const store = {
+  get(k, d = null) { try { const v = localStorage.getItem('mm.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { v == null ? localStorage.removeItem('mm.' + k) : localStorage.setItem('mm.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+const noon = (d) => new Date(d + 'T12:00:00Z');
+const addDays = (d, n) => new Date(noon(d).getTime() + n * 86400000).toISOString().slice(0, 10);
+const between = (a, b) => Math.round((noon(b) - noon(a)) / 86400000);
+const fmt = (d, o = { weekday: 'short', month: 'short', day: 'numeric' }) => noon(d).toLocaleDateString('en-US', { ...o, timeZone: 'UTC' });
+const fmtLong = (d) => fmt(d, { weekday: 'long', month: 'long', day: 'numeric' });
+const inDays = (n) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
+const SLOT = { morning: ['Morning', '9 AM', 9, 0], lunch: ['Lunch', 'noon', 12, 0], evening: ['Evening', '6:30 PM', 18, 30] };
+const titleCase = (s) => String(s || '').toLowerCase().replace(/\b([a-z])/g, (c) => c.toUpperCase()).replace(/\b(Wa|Nw|Ne|Sw|Se)\b/g, (x) => x.toUpperCase());
+const firstName = (n) => String(n || '').trim().split(/\s+/)[0];
+
+let toastTimer;
+function toast(msg) {
+  let t = $('#toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); }
+  t.textContent = msg; t.className = 'show';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.className = ''), 3200);
+}
+const haptic = () => { try { Plugins.Haptics?.impact?.({ style: 'LIGHT' }); } catch { /* none */ } };
+
+// ---------- state ----------
+const S = {
+  token: store.get('token'),
+  home: store.get('home'),           // last Home from the server (plus offline answers applied)
+  outbox: store.get('outbox', []),   // answers waiting for a connection
+  here: store.get('here'),           // {lat,lng} of your home, only on this device, for drop-box distances
+  ui: {},                            // what's open on screen right now (not saved)
+  loading: false,
+};
+const deviceId = store.get('device') || (() => { const id = crypto.randomUUID?.() || String(Math.random()).slice(2); store.set('device', id); return id; })();
+
+async function api(path, { method = 'GET', body, timeout = 10000 } = {}) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeout);
+  try {
+    const r = await fetch(API + '/api' + path, {
+      method, signal: ctl.signal,
+      headers: { 'content-type': 'application/json', ...(S.token ? { authorization: 'Bearer ' + S.token } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 && S.token && !path.startsWith('/login')) { signedOut(); throw new Error('Please start again.'); }
+    if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong. Try again.'), { status: r.status });
+    return j;
+  } catch (e) {
+    if (e.name === 'AbortError' || e instanceof TypeError) throw Object.assign(new Error('No connection right now.'), { offline: true });
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+
+function setHome(h) {
+  S.home = h;
+  store.set('home', h);
+  schedule(h);
+}
+
+// The same rules as the server's voterState(), so an answer given offline moves you on right away.
+function derive(h) {
+  const e = h.election;
+  const reg = h.registration;
+  const canVote = e ? (!e.ballotsOut || h.today >= e.ballotsOut) : false;
+  let step;
+  if (!h.me.jurisdictionId) step = 'address';
+  else if (reg === 'unknown') step = 'reg-ask';
+  else if (reg === 'unsure') step = 'reg-check';
+  else if (reg === 'not_registered') step = e?.regDeadline && h.today > e.regDeadline ? 'reg-in-person' : 'reg-do';
+  else if (!e) step = 'no-election';
+  else if (!h.plan) step = 'plan';
+  else if (h.checklist.voted !== 'done') step = canVote ? 'vote' : 'wait-ballot';
+  else if (h.checklist.counted !== 'done') step = 'counted';
+  else step = 'done';
+  h.step = step;
+  h.checklist.registered = reg === 'confirmed' ? 'done' : reg === 'submitted' ? 'pending' : 'todo';
+  h.checklist.plan = h.plan ? 'done' : 'todo';
+  return h;
+}
+function applyLocal(h, a) {
+  h = structuredClone(h);
+  if ('name' in a) h.me.name = a.name;
+  if (a.registration) h.registration = a.registration;
+  if ('regCommit' in a) h.regCommit = a.regCommit;
+  if (a.registration === 'confirmed' || a.registration === 'submitted') h.regCommit = null;
+  if (a.plan) h.plan = { ...a.plan, votedAt: h.plan?.votedAt || null };
+  if ('voted' in a) h.checklist.voted = a.voted ? 'done' : 'todo';
+  if ('counted' in a) { h.checklist.counted = a.counted ? 'done' : 'todo'; if (a.counted) h.checklist.voted = 'done'; }
+  if (a.voted && h.plan) h.plan.votedAt = new Date().toISOString();
+  return derive(h);
+}
+
+/** Save an answer. Moves the screen on at once; the server confirms (or it waits for a connection). */
+async function answer(a, { quiet } = {}) {
+  haptic();
+  setHome(applyLocal(S.home, a));
+  S.ui = {};
+  render();
+  S.outbox.push(a);
+  store.set('outbox', S.outbox);
+  await flush(quiet);
+}
+let flushing = false;
+async function flush(quiet) {
+  if (flushing || !S.token) return;
+  flushing = true;
+  try {
+    while (S.outbox.length) {
+      try {
+        const h = await api('/v2/answer', { method: 'POST', body: S.outbox[0] });
+        S.outbox.shift();
+        store.set('outbox', S.outbox);
+        // Later answers still waiting are re-applied on top of the server's answer.
+        setHome(S.outbox.reduce(applyLocal, h));
+      } catch (e) {
+        if (e.offline) { if (!quiet) toast('Saved on this phone. It will sync when you have a connection.'); break; }
+        S.outbox.shift(); store.set('outbox', S.outbox); toast(e.message); await refresh(); break;
+      }
+    }
+  } finally { flushing = false; render(); }
+}
+
+async function refresh() {
+  if (!S.token) return;
+  if (S.outbox.length) return flush(true);
+  try {
+    setHome(await api('/v2/home'));
+    render();
+  } catch (e) { if (!e.offline && S.home) toast(e.message); }
+}
+
+function signedOut() {
+  S.token = null; S.home = null; S.outbox = [];
+  ['token', 'home', 'outbox', 'here'].forEach((k) => store.set(k, null));
+  location.hash = '#/';
+  render();
+}
+
+// ---------- reminders on the phone (the server decides which; we schedule them on the device) ----------
+const LN = () => Plugins.LocalNotifications;
+const nid = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 2000000000; };
+async function schedule(h) {
+  const ln = LN();
+  if (!ln || !h?.reminders) return;
+  try {
+    if ((await ln.checkPermissions()).display !== 'granted') return;
+    const pending = (await ln.getPending()).notifications || [];
+    if (pending.length) await ln.cancel({ notifications: pending.map((n) => ({ id: n.id })) });
+    const list = h.reminders.slice(0, 40).map((r) => ({ id: nid(r.id + r.at), title: r.title, body: r.body, schedule: { at: new Date(r.at), allowWhileIdle: true } }));
+    if (list.length) await ln.schedule({ notifications: list });
+  } catch (e) { console.warn('reminders', e); }
+}
+async function askReminders() {
+  const ln = LN();
+  if (!ln) return false;
+  try {
+    const p = await ln.requestPermissions();
+    if (p.display === 'granted') { await schedule(S.home); return true; }
+  } catch { /* denied */ }
+  return false;
+}
+async function remindersOn() {
+  try { return (await LN()?.checkPermissions())?.display === 'granted'; } catch { return false; }
+}
+
+// ---------- sharing and links ----------
+async function share({ title, text, url }) {
+  try {
+    if (Plugins.Share) { await Plugins.Share.share({ title, text, url, dialogTitle: title }); return true; }
+    if (navigator.share) { await navigator.share({ title, text, url }); return true; }
+  } catch (e) { if (/cancel|abort/i.test(String(e?.message || e?.name))) return false; }
+  try { await navigator.clipboard.writeText([text, url].filter(Boolean).join(' ')); toast('Copied. Paste it in a text.'); return true; } catch { return false; }
+}
+const ext = (href, label, cls = 'btn') => `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener">${label}</a>`;
+const mapUrl = (addr) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
+
+function calendarFor(plan, e, place) {
+  const [label, , hh, mm] = SLOT[plan.slot];
+  const title = `Vote: fill in my ballot (${e.name})`;
+  const where = plan.how === 'mail' ? 'Mailbox (no stamp needed)' : place ? `${place.name}, ${place.address}` : '';
+  const details = `My plan from Minute Man: ${label.toLowerCase()} on ${fmtLong(plan.day)}. ${where}. Ballots are due by 8 PM ${fmtLong(e.date)}.`;
+  const p = (n) => String(n).padStart(2, '0');
+  const start = `${plan.day.replace(/-/g, '')}T${p(hh)}${p(mm)}00`;
+  const endD = new Date(Date.UTC(0, 0, 1, hh, mm + 30));
+  const end = `${plan.day.replace(/-/g, '')}T${p(endD.getUTCHours())}${p(endD.getUTCMinutes())}00`;
+  if (isNative || /Android/i.test(navigator.userAgent)) {
+    return { href: `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${start}/${end}&details=${encodeURIComponent(details)}&location=${encodeURIComponent(where)}` };
+  }
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Minute Man//EN', 'BEGIN:VEVENT', `UID:${plan.day}-${e.id}@minuteman`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, `DTSTART:${start}`, `DTEND:${end}`,
+    `SUMMARY:${title}`, `LOCATION:${where.replace(/,/g, '\\,')}`, `DESCRIPTION:${details.replace(/,/g, '\\,')}`,
+    'BEGIN:VALARM', 'TRIGGER:-PT30M', 'ACTION:DISPLAY', 'DESCRIPTION:Time to vote', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  return { href: 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics), download: 'vote.ics' };
+}
+
+// ---------- drop boxes ----------
+const miles = (a, b) => {
+  const r = (d) => (d * Math.PI) / 180;
+  const x = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.sqrt(x));
+};
+function boxes() {
+  const list = (S.home?.places || []).filter((p) => p.kind === 'dropbox');
+  const town = (S.home?.me.homeLabel || '').split(',')[0].toLowerCase();
+  return list.map((p) => ({ ...p, mi: S.here && p.lat != null ? miles(S.here, p) : null }))
+    .sort((a, b) => (a.mi ?? (a.address.toLowerCase().includes(town) ? 0 : 99)) - (b.mi ?? (b.address.toLowerCase().includes(town) ? 0 : 99)));
+}
+const placeById = (id) => S.home?.places.find((p) => p.id === id);
+
+// ---------- pieces ----------
+const logo = '<img class="logo" src="icon.svg" alt="" width="36" height="36">';
+const check = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const back = (href = '#/') => `<a class="back" href="${href}" aria-label="Back">‹ Back</a>`;
+
+function checklist(h) {
+  const c = h.checklist;
+  const row = (k, label, sub) => {
+    const s = c[k];
+    return `<li class="${s}"><span class="dot">${s === 'done' ? check : s === 'pending' ? '…' : ''}</span><span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span></li>`;
+  };
+  const p = h.plan;
+  return `<ol class="checklist">
+    ${row('registered', 'Registered', c.registered === 'pending' ? "Sent. We'll help you check it went through." : '')}
+    ${row('plan', 'Have a plan', p ? `${SLOT[p.slot][0]}, ${fmt(p.day)}` : '')}
+    ${row('voted', 'Turned in my ballot', '')}
+    ${row('counted', 'Ballot counted', '')}
+  </ol>`;
+}
+
+function countdown(h) {
+  const e = h.election;
+  if (!e) return '';
+  const n = between(h.today, e.date);
+  return `<div class="count"><span class="num">${n}</span><span>day${n === 1 ? '' : 's'} until the<br><b>${esc(e.name)}</b> · ${fmt(e.date)}</span></div>`;
+}
+
+function proofLine(h) {
+  const p = h.proof;
+  if (!p?.area) return '';
+  if (p.voted) return `<p class="proof">${p.voted} people in ${esc(p.area)} have voted with Minute Man.</p>`;
+  if (p.planned) return `<p class="proof">${p.planned} people in ${esc(p.area)} have a voting plan.</p>`;
+  return '';
+}
+
+// ---------- the step card: the one thing to do next ----------
+function stepCard(h) {
+  const e = h.election;
+  const r = h.rules;
+  const ui = S.ui;
+  switch (h.step) {
+    case 'address': {
+      if (ui.match) return `<section class="card step">
+        <h2>Is this your home?</h2>
+        <p class="big">${esc(titleCase(ui.match.matchedAddress || ui.match.homeLabel))}</p>
+        <button class="btn go" data-act="addr-yes">Yes, that's me</button>
+        <button class="btn quiet" data-act="addr-no">No, fix it</button>
+      </section>`;
+      return `<section class="card step">
+        <h2>Where do you live?</h2>
+        <p>Your address tells us your ballot and your nearest drop box. We don't keep your street address.</p>
+        <form data-form="address">
+          <label for="street">Street address</label>
+          <input id="street" name="street" autocomplete="street-address" placeholder="3100 Belmont Blvd" required value="${esc(ui.street || '')}">
+          <label for="city">City</label>
+          <input id="city" name="city" autocomplete="address-level2" placeholder="West Richland" required value="${esc(ui.city || '')}">
+          <button class="btn go" type="submit">Next</button>
+        </form>
+        ${ui.err ? `<p class="err">${esc(ui.err)}</p>` : ''}
+      </section>`;
+    }
+    case 'reg-ask':
+      return `<section class="card step">
+        <h2>Are you registered to vote at this address?</h2>
+        <p>Moved since you last voted? Then you need to update it.</p>
+        <button class="btn" data-ans='{"registration":"confirmed"}'>Yes, I'm sure</button>
+        <button class="btn" data-ans='{"registration":"unsure"}'>I'm not sure</button>
+        <button class="btn" data-ans='{"registration":"not_registered"}'>No</button>
+      </section>`;
+    case 'reg-check':
+      return `<section class="card step">
+        <h2>Let's check. It takes 1 minute.</h2>
+        <p>On VoteWA, type your <b>first and last name</b> and your <b>date of birth</b>.</p>
+        ${ext(r.lookupUrl, 'Check on VoteWA ↗', 'btn go')}
+        <h3>What did it say?</h3>
+        <button class="btn" data-ans='{"registration":"confirmed"}'>I'm registered at this address</button>
+        <button class="btn" data-ans='{"registration":"not_registered"}'>Not found, or an old address</button>
+      </section>`;
+    case 'reg-do': {
+      const left = e?.regDeadline ? between(h.today, e.regDeadline) : null;
+      const reg = r.registration || {};
+      if (ui.commit) {
+        const t = (d, hh) => `${d}T${String(hh).padStart(2, '0')}:00`;
+        const sat = addDays(h.today, ((6 - noon(h.today).getUTCDay() + 7) % 7) || 7);
+        // Times are wall-clock in Benton County (Pacific), same as the phone's.
+        const now = new Date();
+        const soon = new Date(now.getTime() + 60 * 60000);
+        soon.setMinutes(Math.ceil(soon.getMinutes() / 15) * 15, 0, 0);
+        const local = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        const opts = [
+          ...(now.getHours() < 18 ? [['Tonight, 7 PM', t(h.today, 19)]] : [['In an hour', local(soon)]]),
+          ['Tomorrow, 7 PM', t(addDays(h.today, 1), 19)],
+          [sat === addDays(h.today, 1) ? 'Saturday morning, 10 AM' : 'Saturday, 10 AM', t(sat, 10)],
+        ].filter(([, v]) => !e?.regDeadline || v.slice(0, 10) <= e.regDeadline);
+        return `<section class="card step">
+          <h2>When will you do it?</h2>
+          <p>Pick a time. We'll remind you right then.</p>
+          ${opts.map(([l, v]) => `<button class="btn" data-commit="${v}">${l}</button>`).join('')}
+        </section>`;
+      }
+      return `<section class="card step">
+        <h2>Register online. About ${reg.minutes || 5} minutes.</h2>
+        ${left != null ? `<p class="due ${left <= 7 ? 'soon' : ''}">Deadline: <b>${fmtLong(e.regDeadline)}</b> (${inDays(left)})</p>` : ''}
+        <p>Have one of these ready:</p>
+        <ul class="needs">${(reg.applyNeeds || []).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
+        ${ext(r.registerUrl, 'Register on VoteWA ↗', 'btn go')}
+        <h3>Done?</h3>
+        <button class="btn" data-ans='{"registration":"submitted"}'>Yes, I registered</button>
+        <button class="btn quiet" data-act="commit">Not yet. Remind me</button>
+        <details class="more"><summary>Other ways</summary>
+        ${reg.futureVoterUrl ? `<p class="small">16 or 17? ${ext(reg.futureVoterUrl, 'Sign up as a Future Voter ↗', 'link')} and you'll be registered on your 18th birthday.</p>` : ''}
+        ${h.rules.office ? `<p class="small">In person: ${esc(h.rules.office.name)}, ${esc(h.rules.office.address)}. ${esc(h.rules.office.hours)}. ${esc(h.rules.office.phone)}.</p>` : ''}
+        </details>
+      </section>`;
+    }
+    case 'reg-in-person': {
+      const o = h.rules.office;
+      return `<section class="card step">
+        <h2>You can still register, in person</h2>
+        <p>The online deadline has passed, but you can register and vote in person until <b>8 PM on ${fmtLong(e.date)}</b>.</p>
+        ${o ? `<p class="big">${esc(o.name)}<br>${esc(o.address)}</p><p>${esc(o.hours)} · ${esc(o.phone)}</p>${ext(mapUrl(o.address), 'Directions ↗', 'btn go')}` : ''}
+        <button class="btn" data-ans='{"registration":"submitted"}'>I registered</button>
+      </section>`;
+    }
+    case 'no-election':
+      return `<section class="card step"><h2>You're all set</h2><p>There's no election for you right now. We'll let you know when one is coming.</p></section>`;
+    case 'plan': return planCard(h);
+    case 'wait-ballot': {
+      const p = h.plan;
+      return `<section class="card step">
+        <h2>Your ballot comes in the mail</h2>
+        <p>Look for it around <b>${fmtLong(addDays(e.ballotsOut, 2))}</b>.</p>
+        ${planSummary(h)}
+        <a class="btn quiet" href="#/plan">Change my plan</a>
+      </section>`;
+    }
+    case 'vote':
+      return `<section class="card step">
+        <h2>Time to vote</h2>
+        ${planSummary(h)}
+        <a class="btn go" href="#/ballot">See who to vote for</a>
+        <ol class="howto">
+          <li>Fill in your ballot with a pen.</li>
+          <li><b>Sign the back of the envelope.</b> Use your usual signature.</li>
+          <li>${h.plan?.how === 'mail' && between(h.today, e.date) >= 7 ? 'Mail it. No stamp needed.' : 'Take it to a drop box by 8 PM on Election Day.'}</li>
+        </ol>
+        <button class="btn" data-ans='{"voted":true}'>I turned in my ballot</button>
+      </section>`;
+    case 'counted': {
+      const days = h.plan?.votedAt ? between(h.plan.votedAt.slice(0, 10), h.today) : 3;
+      return `<section class="card step done-card">
+        <h2>You voted. Thank you!</h2>
+        <p>${days < 2 ? 'In a couple of days, check that your ballot was counted. We will remind you.' : 'Check that your ballot was counted. It takes 30 seconds.'}</p>
+        ${ext(h.rules.voting?.trackUrl || r.lookupUrl, 'Check on VoteWA ↗', days < 2 ? 'btn' : 'btn go')}
+        <button class="btn" data-ans='{"counted":true}'>It says my ballot was received</button>
+        <p class="small">If it says there's a problem with your signature, the county mails you a form to fix it. Do it right away.</p>
+      </section>`;
+    }
+    case 'done':
+      return `<section class="card step done-card">
+        <h2>Your vote is in. ${check}</h2>
+        <p>Now help the people you care about do the same.</p>
+        <a class="btn go" href="#/people">Your people</a>
+      </section>`;
+    default: return '';
+  }
+}
+
+function planSummary(h) {
+  const p = h.plan;
+  if (!p) return '';
+  const place = placeById(p.placeId);
+  const how = p.how === 'mail' ? 'Mail it (no stamp needed)' : place ? `${esc(place.name)} drop box` : 'A drop box';
+  return `<div class="plan"><b>Your plan</b><p>${fmtLong(p.day)}, ${SLOT[p.slot][1]}</p><p>${how}</p></div>`;
+}
+
+function planCard(h) {
+  const e = h.election;
+  const d = (S.ui.plan ||= { ...(h.plan || {}) });
+  const open = (e.ballotsOut && h.today < e.ballotsOut) ? addDays(e.ballotsOut, 2) : h.today;
+  if (!d.day) {
+    const days = [];
+    for (let x = open; x <= e.date && days.length < 4; x = addDays(x, 1)) if ([0, 6].includes(noon(x).getUTCDay())) days.push(x);
+    if (!days.includes(open)) days.unshift(open);
+    const opts = days.slice(0, 4);
+    return `<section class="card step">
+      <p class="kicker">Make your plan · 1 of 3</p>
+      <h2>What day will you fill in your ballot?</h2>
+      <p>${e.ballotsOut && h.today < e.ballotsOut ? `Ballots go out ${fmt(e.ballotsOut)}. ` : ''}People who pick a day are much more likely to vote.</p>
+      ${opts.map((x) => `<button class="btn" data-day="${x}">${x === open && x === h.today ? 'Today' : fmtLong(x)}</button>`).join('')}
+      <label for="otherday">Another day</label>
+      <input id="otherday" type="date" min="${open}" max="${e.date}" data-otherday>
+    </section>`;
+  }
+  if (!d.slot) {
+    return `<section class="card step">
+      <p class="kicker">Make your plan · 2 of 3</p>
+      <h2>What time of day?</h2>
+      <p>${fmtLong(d.day)}</p>
+      ${Object.entries(SLOT).map(([k, [l, t]]) => `<button class="btn" data-slot="${k}">${l} <small>(${t})</small></button>`).join('')}
+      <button class="btn quiet" data-act="plan-back">Pick a different day</button>
+    </section>`;
+  }
+  const mailOk = between(d.day, e.date) >= 7;
+  const list = boxes();
+  const shown = S.ui.allBoxes ? list : list.slice(0, 3);
+  return `<section class="card step">
+    <p class="kicker">Make your plan · 3 of 3</p>
+    <h2>How will you turn it in?</h2>
+    ${shown.map((p) => `<button class="btn box" data-box="${p.id}"><b>${esc(p.name)}</b><small>${esc(p.address)}${p.mi != null ? ` · ${p.mi.toFixed(1)} mi` : ''}${/Drive-up/.test(p.hours || '') ? ' · drive-up' : ''}</small></button>`).join('')}
+    ${list.length > 3 && !S.ui.allBoxes ? '<button class="btn quiet" data-act="all-boxes">Show all drop boxes</button>' : ''}
+    ${mailOk ? '<button class="btn" data-how="mail"><b>Mail it</b><small>No stamp needed. Mail it at least a week before Election Day.</small></button>' : ''}
+    <button class="btn quiet" data-act="plan-back">Back</button>
+  </section>`;
+}
+
+// ---------- screens ----------
+function welcome() {
+  const inviter = S.ui.inviter;
+  return `<main class="welcome">
+    ${logo}
+    <h1>Make sure your vote counts.</h1>
+    <ul class="promise">
+      <li>${check} Make sure you're registered</li>
+      <li>${check} Remind you when it's time</li>
+      <li>${check} Tell you who to vote for</li>
+    </ul>
+    ${inviter ? `<p class="invited">${esc(inviter)} invited you.</p>` : ''}
+    <button class="btn go" data-act="start">Get started</button>
+    <p class="small">No account needed. Free. Not run by any party or campaign.</p>
+    <button class="link" data-act="signin">I already have an account</button>
+    ${S.ui.signin ? `<form data-form="signin" class="card">
+      <label for="se">Email</label><input id="se" name="email" type="email" autocomplete="email" required>
+      <label for="sp">Password</label><input id="sp" name="password" type="password" autocomplete="current-password" required>
+      <button class="btn go" type="submit">Sign in</button></form>` : ''}
+    ${S.ui.err ? `<p class="err">${esc(S.ui.err)}</p>` : ''}
+  </main>`;
+}
+
+function homeScreen(h) {
+  const name = firstName(h.me.name);
+  const setup = ['address', 'reg-ask', 'reg-check', 'reg-do', 'reg-in-person'].includes(h.step) || (h.step === 'plan' && !h.plan);
+  const notCovered = h.me.jurisdictionId && !h.me.covered;
+  return `<header class="top">${logo}<span class="name">Minute Man</span><a class="gear" href="#/settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></a></header>
+  <main>
+    ${name && !setup ? `<p class="hi">Hi ${esc(name)}</p>` : ''}
+    ${h.step !== 'address' ? countdown(h) : ''}
+    ${notCovered ? `<p class="note">Minute Man has the full ballot for Benton County so far. You still get deadlines and reminders.</p>` : ''}
+    ${stepCard(h)}
+    ${h.step !== 'address' ? `
+      ${checklist(h)}
+      ${proofLine(h)}
+      <nav class="tiles">
+        <a class="tile" href="#/ballot"><b>Who to vote for</b><small>${h.ballot.ready ? `${h.ballot.contests.length} races and measures` : 'Coming with your ballot'}</small></a>
+        <a class="tile" href="#/people"><b>Your people</b><small>${h.people.length ? `${h.people.filter((p) => p.voted).length} of ${h.people.length} voted` : 'Family and friends'}</small></a>
+      </nav>` : ''}
+    ${S.outbox.length ? '<p class="small sync">Waiting for a connection to sync.</p>' : ''}
+  </main>`;
+}
+
+function ballotScreen(h, id) {
+  const b = h.ballot;
+  const e = h.election;
+  if (id) {
+    const c = b.contests.find((x) => x.id === id);
+    if (!c) return ballotScreen(h);
+    return `<header class="bar">${back('#/ballot')}</header><main>
+      <h1 class="race">${esc(c.title)}</h1>
+      ${c.description ? `<p>${esc(c.description)}</p>` : ''}
+      ${c.voteFor > 1 ? `<p class="small">Vote for up to ${c.voteFor}.</p>` : ''}
+      <ul class="choices">${c.choices.map((x) => `<li class="${c.pick.includes(x.id) ? 'pick' : ''}">${c.pick.includes(x.id) ? check : '<span class="o"></span>'}<span><b>${esc(x.label)}</b>${x.party ? `<small>${esc(x.party)}</small>` : ''}</span></li>`).join('')}</ul>
+      ${c.pick.length ? `<div class="why"><b>Why</b><p>${esc(c.why || 'Minute Man fills in a pick where no one we follow made one.')}</p>
+        <p class="small">Pick from ${c.source?.url ? ext(c.source.url, esc(c.source.name) + ' ↗', 'link') : esc(c.source?.name || 'Minute Man')}</p></div>` : '<p class="note">No pick for this one. Vote your conscience.</p>'}
+    </main>`;
+  }
+  return `<header class="bar">${back()}<span>Who to vote for</span></header><main>
+    ${!b.ready ? `<section class="card"><h2>Your ballot isn't out yet</h2><p>${e?.ballotsOut ? `Ballots go out ${fmtLong(e.ballotsOut)}. Your picks will be here by then.` : 'Your picks will be here when your ballot is.'}</p></section>` : `
+    <p class="small">Fill in your ballot to match. Tap a race to see why.</p>
+    <ul class="ballot">${b.contests.map((c) => {
+      const picks = c.choices.filter((x) => c.pick.includes(x.id));
+      return `<li><a href="#/ballot/${encodeURIComponent(c.id)}"><small>${esc(c.title)}</small><b>${picks.length ? picks.map((x) => esc(x.label)).join(', ') : '<i>No pick</i>'}</b></a></li>`;
+    }).join('')}</ul>
+    <p class="small">Picks follow the Benton County Republican Party's endorsements. Where they didn't endorse, Minute Man fills one in and says so. You vote at home in Washington, so keep this open while you fill in your ballot.</p>`}
+  </main>`;
+}
+
+function peopleScreen(h) {
+  const me = h.me;
+  const link = `${WEB}/#/join/${me.invite}`;
+  const dot = (ok, label) => `<span class="pill ${ok ? 'ok' : ''}">${ok ? check : ''}${label}</span>`;
+  return `<header class="bar">${back()}<span>Your people</span></header><main>
+    <p>Get your family and friends to vote. You'll see whether they're registered, have a plan and voted. Never how anyone votes.</p>
+    ${h.people.length ? `<ul class="people">${h.people.map((p) => `<li>
+      <b>${esc(p.name)}</b>
+      <span class="pills">${dot(p.registered, 'Registered')}${dot(p.plan, 'Plan')}${dot(p.voted, 'Voted')}</span>
+      ${!p.voted ? `<button class="btn small-btn" data-nudge="${p.id}">Send a reminder</button>` : ''}
+    </li>`).join('')}</ul>` : ''}
+    ${!me.name ? `<form data-form="name" class="card"><label for="nm">First, your name (so they know it's you)</label><input id="nm" name="name" autocomplete="given-name" required><button class="btn go" type="submit">Save</button></form>` : `
+    <button class="btn go" data-act="invite">Invite someone</button>`}
+    <details class="card"><summary>Have an invite code?</summary>
+      <form data-form="join"><label for="code">Their code</label><input id="code" name="code" autocapitalize="characters" required><button class="btn" type="submit">Add them</button></form>
+      <p class="small">Your code: <b class="code">${esc(me.invite)}</b></p>
+    </details>
+    <p class="small">Your invite link: ${esc(link)}</p>
+  </main>`;
+}
+
+function settingsScreen(h) {
+  const ui = S.ui;
+  return `<header class="bar">${back()}<span>Settings</span></header><main>
+    <section class="card">
+      <form data-form="name"><label for="nm">Your name</label><input id="nm" name="name" value="${esc(h.me.name)}" autocomplete="given-name"><button class="btn" type="submit">Save name</button></form>
+    </section>
+    <section class="card"><b>Home</b><p>${esc(h.me.homeLabel || 'Not set')}</p><button class="btn" data-act="move">I moved</button></section>
+    ${isNative ? `<section class="card"><b>Reminders</b><p id="remstate">Checking…</p><button class="btn" data-act="reminders">Turn on reminders</button></section>` : ''}
+    <section class="card">
+      <b>Keep your account</b>
+      ${h.me.saved ? '<p>Saved with your email. Sign in with it on a new phone.</p>' : `<p>Add an email and password so you can sign in on a new phone.</p>
+      <form data-form="save"><label for="ae">Email</label><input id="ae" name="email" type="email" autocomplete="email" required>
+      <label for="ap">Password</label><input id="ap" name="password" type="password" minlength="8" autocomplete="new-password" required>
+      <button class="btn" type="submit">Save my account</button></form>`}
+      ${ui.err ? `<p class="err">${esc(ui.err)}</p>` : ''}
+      ${h.me.saved ? '<button class="btn quiet" data-act="signout">Sign out</button>' : ''}
+    </section>
+    <section class="card about"><b>About</b>
+      <p>Minute Man ${esc(VERSION)}${COMMIT ? ` (${esc(COMMIT)})` : ''}</p>
+      <p class="small" id="bundle">${BUILT_AT ? `Built ${esc(new Date(BUILT_AT).toLocaleString())}` : ''}</p>
+      <p class="small">Server ${esc(h.version || '?')}. Free, open-source software. Not run by or affiliated with any party, campaign or candidate. Your vote is secret: Minute Man never knows how you vote.</p>
+    </section>
+  </main>`;
+}
+
+// ---------- render + routing ----------
+const root = document.getElementById('app');
+function route() {
+  const [, name = '', arg] = location.hash.replace(/^#/, '').split('/');
+  return { name, arg: arg && decodeURIComponent(arg) };
+}
+let lastRoute = '';
+function render() {
+  const r = route();
+  if (r.name === 'join' && r.arg) {
+    store.set('ref', r.arg.toUpperCase());
+    history.replaceState(null, '', '#/');
+    if (S.token && S.home) joinCode(r.arg);
+    return render();
+  }
+  const key = location.hash;
+  const scroll = key === lastRoute ? window.scrollY : 0;
+  if (!S.token || !S.home) {
+    root.innerHTML = welcome();
+    const ref = store.get('ref');
+    if (ref && !S.ui.inviter && !S.ui.inviterAsked) {
+      S.ui.inviterAsked = true;
+      api(`/v2/invite/${ref}`).then((x) => { S.ui.inviter = x.name || 'Someone'; render(); }).catch(() => {});
+    }
+  } else {
+    const h = S.home;
+    const plan = r.name === 'plan' && h.election;
+    if (plan && !S.ui.plan) S.ui.plan = {};
+    root.innerHTML = r.name === 'ballot' ? ballotScreen(h, r.arg)
+      : r.name === 'people' ? peopleScreen(h)
+      : r.name === 'settings' ? settingsScreen(h)
+      : plan ? `<header class="bar">${back()}<span>Your plan</span></header><main>${planCard(h)}</main>`
+      : homeScreen(h);
+    if (r.name === 'settings') aboutDetails();
+  }
+  if (key !== lastRoute) { window.scrollTo(0, 0); lastRoute = key; } else window.scrollTo(0, scroll);
+}
+
+async function aboutDetails() {
+  const el = $('#remstate');
+  if (el) el.textContent = (await remindersOn()) ? `On. ${S.home.reminders.length} coming up.` : 'Off. Turn them on so you never miss a deadline.';
+  const up = Plugins.CapacitorUpdater;
+  if (up && $('#bundle')) {
+    try {
+      const c = await up.current();
+      $('#bundle').textContent += ` · Bundle ${c.bundle?.version || c.bundle?.id || 'builtin'} · App ${c.native || '?'}`;
+    } catch { /* ignore */ }
+  }
+}
+
+async function joinCode(code) {
+  try {
+    await api('/v2/people', { method: 'POST', body: { code } });
+    store.set('ref', null);
+    toast('Added to your people.');
+    await refresh();
+  } catch (e) { toast(e.message); }
+}
+
+// ---------- events ----------
+document.addEventListener('click', async (ev) => {
+  const t = ev.target.closest('[data-act],[data-ans],[data-commit],[data-day],[data-slot],[data-box],[data-how],[data-nudge]');
+  if (!t) return;
+  const d = t.dataset;
+  if (d.ans) return answer(JSON.parse(d.ans));
+  if (d.commit) {
+    await answer({ regCommit: d.commit });
+    if (isNative && !(await remindersOn())) await askReminders();
+    return toast(`We'll remind you ${fmt(d.commit.slice(0, 10))} at ${new Date('2000-01-01T' + d.commit.slice(11) + ':00').toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.`);
+  }
+  if (d.day) { S.ui.plan = { ...S.ui.plan, day: d.day }; haptic(); return render(); }
+  if (d.slot) { S.ui.plan = { ...S.ui.plan, slot: d.slot }; haptic(); return render(); }
+  if (d.box || d.how) {
+    const plan = { ...S.ui.plan, how: d.how || 'dropbox', placeId: d.box ? Number(d.box) : null };
+    location.hash = '#/';
+    await answer({ plan });
+    return planDone();
+  }
+  if (d.nudge) {
+    const p = S.home.people.find((x) => String(x.id) === d.nudge);
+    const e = S.home.election;
+    const text = e ? `Hey ${firstName(p?.name)}, ${e.name} is ${fmtLong(e.date)}. ${p?.registered ? "Got your ballot plan?" : 'Make sure you are registered.'} It takes a minute in Minute Man.` : `Hey ${firstName(p?.name)}, don't forget to vote!`;
+    return share({ title: 'Reminder', text, url: WEB });
+  }
+  switch (d.act) {
+    case 'start': {
+      t.disabled = true;
+      try {
+        const r = await api('/v2/start', { method: 'POST', body: { ref: store.get('ref') } });
+        S.token = r.token; store.set('token', r.token); store.set('ref', null);
+        setHome(await api('/v2/home'));
+        reportDevice();
+      } catch (e) { S.ui.err = e.offline ? 'You need a connection the first time. Try again in a moment.' : e.message; }
+      return render();
+    }
+    case 'signin': S.ui.signin = !S.ui.signin; return render();
+    case 'addr-yes': {
+      const m = S.ui.match;
+      if (m.lat != null) { S.here = { lat: m.lat, lng: m.lng }; store.set('here', S.here); }
+      S.ui = {};
+      return refresh();
+    }
+    case 'addr-no': S.ui.match = null; return render();
+    case 'commit': S.ui.commit = true; return render();
+    case 'plan-back': S.ui.plan = S.ui.plan.slot ? { day: S.ui.plan.day } : {}; return render();
+    case 'all-boxes': S.ui.allBoxes = true; return render();
+    case 'invite': {
+      const me = S.home.me;
+      const e = S.home.election;
+      return share({
+        title: 'Minute Man',
+        text: `I'm using Minute Man to make sure I vote${e ? ` in the ${e.name} (${fmt(e.date)})` : ''}. It checks you're registered, reminds you, and tells you who to vote for. Join me:`,
+        url: `${WEB}/#/join/${me.invite}`,
+      });
+    }
+    case 'move': S.home.me.jurisdictionId = null; derive(S.home); location.hash = '#/'; return render();
+    case 'reminders': await askReminders(); return aboutDetails();
+    case 'signout': return signedOut();
+    default: return undefined;
+  }
+});
+
+async function planDone() {
+  const h = S.home;
+  const place = placeById(h.plan?.placeId);
+  const cal = calendarFor(h.plan, h.election, place);
+  const text = `My voting plan: ${SLOT[h.plan.slot][0].toLowerCase()} on ${fmtLong(h.plan.day)}, then ${h.plan.how === 'mail' ? 'mail it' : `drop it at ${place?.name || 'a drop box'}`}. Hold me to it!`;
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  sheet.innerHTML = `<div class="sheet-body card" role="dialog" aria-label="Plan saved">
+    <h2>Plan saved ${check}</h2>
+    ${planSummary(h)}
+    ${isNative ? '<button class="btn go" data-s="rem">Remind me on the day</button>' : ''}
+    <a class="btn ${isNative ? '' : 'go'}" href="${esc(cal.href)}" ${cal.download ? `download="${cal.download}"` : 'target="_blank" rel="noopener"'}>Add to my calendar</a>
+    <button class="btn" data-s="tell">Text my plan to someone</button>
+    <button class="btn quiet" data-s="close">Done</button>
+  </div>`;
+  document.body.append(sheet);
+  sheet.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-s]');
+    if (ev.target === sheet || b?.dataset.s === 'close') return sheet.remove();
+    if (b?.dataset.s === 'rem') { if (await askReminders()) { b.textContent = 'Reminders on ✓'; b.disabled = true; } else toast('Reminders are off. You can turn them on in Settings.'); }
+    if (b?.dataset.s === 'tell') share({ title: 'My voting plan', text });
+  });
+}
+
+document.addEventListener('change', (ev) => {
+  if (ev.target.matches('[data-otherday]') && ev.target.value) { S.ui.plan = { ...S.ui.plan, day: ev.target.value }; render(); }
+});
+
+document.addEventListener('submit', async (ev) => {
+  const f = ev.target.closest('form[data-form]');
+  if (!f) return;
+  ev.preventDefault();
+  const v = Object.fromEntries(new FormData(f));
+  const btn = $('button[type=submit]', f);
+  if (btn) btn.disabled = true;
+  S.ui.err = null;
+  try {
+    switch (f.dataset.form) {
+      case 'address': {
+        S.ui.street = v.street; S.ui.city = v.city;
+        const city = /,\s*(wa|washington)\b/i.test(v.city) ? v.city : `${v.city}, WA`;
+        const m = await api('/me/address', { method: 'POST', body: { address: `${v.street}, ${city}` }, timeout: 20000 });
+        S.ui.match = m;
+        // The server set your area already; Home moves on when you confirm the match.
+        break;
+      }
+      case 'signin': {
+        const r = await api('/login', { method: 'POST', body: v });
+        S.token = r.token; store.set('token', r.token);
+        setHome(await api('/v2/home'));
+        S.ui = {};
+        reportDevice();
+        break;
+      }
+      case 'save':
+        await api('/v2/save', { method: 'POST', body: v });
+        toast('Account saved.');
+        await refresh();
+        break;
+      case 'name':
+        await answer({ name: v.name });
+        break;
+      case 'join':
+        await joinCode(v.code);
+        break;
+      default: break;
+    }
+  } catch (e) { S.ui.err = e.message; if (f.dataset.form !== 'address' && f.dataset.form !== 'save' && f.dataset.form !== 'signin') toast(e.message); }
+  render();
+});
+
+// ---------- versions and updates ----------
+async function reportDevice() {
+  if (!S.token) return;
+  let nativeVersion = '';
+  let version = VERSION;
+  try {
+    const up = Plugins.CapacitorUpdater;
+    if (up) { const c = await up.current(); nativeVersion = c.native || ''; version = c.bundle?.version && c.bundle.version !== 'builtin' ? c.bundle.version : VERSION; }
+  } catch { /* not native */ }
+  api('/v2/device', { method: 'POST', body: { deviceId, platform: isNative ? Cap.getPlatform() : 'web', version, nativeVersion } }).catch(() => {});
+}
+
+function boot() {
+  // Tell the live updater this bundle started fine, or it rolls back to the last good one.
+  try { Plugins.CapacitorUpdater?.notifyAppReady?.(); } catch { /* not native */ }
+  render();
+  window.addEventListener('hashchange', () => { S.ui = {}; render(); });
+  if (S.token) { refresh(); reportDevice(); }
+  window.addEventListener('online', () => flush(true));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    refresh();
+    swReg?.update?.().catch(() => {});
+  });
+  Plugins.App?.addListener?.('backButton', () => {
+    if ($('.sheet')) return $('.sheet').remove();
+    if (route().name) history.back();
+    else Plugins.App.minimizeApp();
+  });
+}
+let swReg = null;
+if (!isNative && 'serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('/sw.js').then((r) => { swReg = r; }).catch(() => {});
+}
+boot();
