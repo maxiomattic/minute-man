@@ -68,6 +68,7 @@ Live: https://cvas.careride.workers.dev (Cloudflare Worker + Durable Object SQLi
 - [x] Web updates: `web/sw.js` caches the shell cache-first under a versioned cache; a new deploy installs in the background and is used on the next open
 - [x] Phone updates: `@capgo/capacitor-updater` 8.54, self-hosted (`/api/ota/check` answers from www/version.json); APK versionName/versionCode stamped from the build
 - [x] Workers `minute-man` (prod) and `minute-man-preview` (`env.preview`: preview ballot, clock Oct 20, 2026), admin token secret set on both; `scripts/release.sh [--preview]`
+- [x] Live update proven on the Pixel 6 (Nov 28): APK 2.0.71 installed, 2.0.75 deployed, the phone downloaded it (checksum matched), switched on backgrounding, and `/api/admin/devices` shows 2.0.75 on native 2.0.71
 - [x] Real Nov 3, 2026 general ballot for Benton County (`src/data/ballot-wa-benton-2026.json`, from the SOS pamphlet edition 13): 3 initiatives, Congress (CD4), LD8/14/15/16 races, 8 county offices, Supreme Court, appeals, district court, PUD. Loaded only by the preview seed
 - [x] BCRP's 2026 endorsements and initiative positions (`src/data/endorsements-wa.json`, 28 rows, each with its bcrpwa.com link). No Feb 2027 positions published yet (checked Nov 28)
 - [x] Benton legislative-district areas (`wa-benton-ld8|14|15|16`, matched from the Census lookup; rules, drop boxes and county elections come through the parent chain). West Richland LD8 gets 27 races and LD16 gets 26
