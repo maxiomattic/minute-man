@@ -73,4 +73,9 @@ Live: https://cvas.careride.workers.dev (Cloudflare Worker + Durable Object SQLi
 - [x] BCRP's 2026 endorsements and initiative positions (`src/data/endorsements-wa.json`, 28 rows, each with its bcrpwa.com link). No Feb 2027 positions published yet (checked Nov 28)
 - [x] Benton legislative-district areas (`wa-benton-ld8|14|15|16`, matched from the Census lookup; rules, drop boxes and county elections come through the parent chain). West Richland LD8 gets 27 races and LD16 gets 26
 - [x] `POST /api/admin/ingest` also takes `recommendations` (source picks). `scripts/ingest-ballot.md` explains how to load the Feb 9, 2027 special
+- [x] v2 server: guest accounts, one-call Home, voter state machine (register → plan → vote → counted), reminders, your people with invite codes, device versions (`/api/admin/devices`)
+- [x] v2 web app (`web/`): whole flow checked at phone size (welcome, address, registration, 3-step plan, plan-saved sheet, ballot, people, settings); 2.0.78 live on both workers (Nov 28)
+- [ ] Decide: Feb 9 countdown for areas with nothing on that ballot (West Richland may have none)
+- [ ] Remove test devices `test-ota-1`/`test-ota-2` from prod device list (no delete route yet)
+- [ ] iOS: stamp version, build on a Mac
 - [ ] Feb 9, 2027 special: load measures after the Dec 11 resolution deadline. City and school-district measures need a new match key first
