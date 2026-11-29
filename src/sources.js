@@ -2,6 +2,11 @@
 // America First Insight first; where it hasn't endorsed, Donald Trump's pick fills in.
 export const SOURCES = [
   {
+    key: 'bcrp', email: 'bcrp@sources.cvas.app', name: 'Benton County Republican Party', short: 'Benton County GOP', kind: 'organization', color: '#b22234',
+    url: 'https://bcrpwa.com/',
+    blurb: "The Benton County Republican Party's published endorsements (bcrpwa.com). Minute Man isn't affiliated with them.",
+  },
+  {
     key: 'afi', email: 'afi@sources.cvas.app', name: 'America First Insight', short: 'AFI', kind: 'organization', color: '#1c3f74',
     url: 'https://americafirstinsight.com/america-first-endorsements/',
     blurb: "America First Insight's published endorsements, imported from americafirstinsight.com. Minute Man isn't affiliated with them.",

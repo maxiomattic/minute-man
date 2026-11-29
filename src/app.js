@@ -6,6 +6,7 @@ import { LADDER, LESSONS, LESSON_POINTS, ladderFor, recruitsOf, inviteCode } fro
 import { PUBLIC_URL, buildPosts, buildReminders } from './engine/posts.js';
 import { deleteUserPosts, postRoutes, sqliteMedia } from './engine/feedposts.js';
 import { eligibility, jurisdictionChain, rulesFor } from './rules.js';
+import { v2Routes } from './v2.js';
 
 class HttpError extends Error {
   constructor(status, msg) {
@@ -52,7 +53,7 @@ const CORS = {
   'access-control-max-age': '86400',
 };
 
-export function createApp(db, { adminToken, seed, geocode = censusGeocode, media = sqliteMedia(db) } = {}) {
+export function createApp(db, { adminToken, seed, geocode = censusGeocode, media = sqliteMedia(db), version = 'dev' } = {}) {
   const routes = [];
   const route = (method, pattern, handler, opts = {}) => {
     const keys = [];
@@ -157,13 +158,15 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
     try { geo = await geocode(address); } catch { throw new HttpError(502, "Couldn't reach the address lookup. Try again in a minute."); }
     if (!geo) throw bad("We couldn't find that address. Check the spelling and include the city and state.");
     const jid = matchJurisdiction(db, geo);
-    if (!jid) throw bad("We don't cover that area yet.");
+    if (!jid) throw bad("Minute Man works in Benton County, Washington for now. We're adding more places.");
     const label = [geo.place, geo.state].filter(Boolean).join(', ');
     // The precinct can't be looked up, so it's cleared only when the area changes.
     db.prepare('UPDATE users SET precinct=CASE WHEN jurisdiction_id IS ? THEN precinct END, jurisdiction_id=?, home_label=? WHERE id=?').run(jid, jid, label, user.id);
     return { ...userPublic(db.prepare('SELECT * FROM users WHERE id=?').get(user.id)),
       // The matched address comes back once so the app can show it for confirmation; it isn't stored.
       matchedAddress: geo.matchedAddress || null,
+      // Coordinates come back once so the app can sort drop boxes by distance on the device. Not stored.
+      lat: geo.lat ?? null, lng: geo.lng ?? null,
       districts: { congress: geo.cd, stateSenate: geo.sldu, stateHouse: geo.sldl, county: geo.county } };
   });
 
@@ -748,6 +751,7 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
 
   engagementRoutes(route, { db, HttpError, bad, upcomingElections, today, ballotFor, visibleActions });
   feedPosts = postRoutes(route, { db, HttpError, bad, media, today });
+  v2Routes(route, { db, HttpError, bad, ballotFor, issueSession, hashPw, today, version });
 
   if (seed) {
     route('POST', '/api/admin/reseed', async () => {

@@ -13,6 +13,8 @@ export async function censusGeocode(address) {
   const st = first(/^States$/);
   return {
     matchedAddress: m.matchedAddress,
+    lat: m.coordinates?.y ?? null,
+    lng: m.coordinates?.x ?? null,
     state: st?.STUSAB || m.addressComponents?.state,
     county: first(/^Counties$/)?.NAME || null,
     place: first(/^Incorporated Places$/)?.BASENAME || first(/^County Subdivisions$/)?.BASENAME || null,

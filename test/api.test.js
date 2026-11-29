@@ -106,10 +106,10 @@ test('signup, login, auth required', async () => {
   assert.equal((await call('/login', { method: 'POST', body: { email: 'new@x.org', password: 'wrong-pass' } })).status, 401);
 });
 
-test('every ballot uses AFI first, Trump second, and users cannot change that', async () => {
+test('every ballot uses Benton County GOP, then AFI, then Trump, and users cannot change that', async () => {
   const s = (await call('/signup', { method: 'POST', body: { email: 'binds@x.org', name: 'B', password: 'longenough' } })).data;
   const b = (await call('/sources', { token: s.token })).data;
-  assert.deepEqual(b.map((x) => x.name), ['America First Insight', 'Donald J. Trump']);
+  assert.deepEqual(b.map((x) => x.name), ['Benton County Republican Party', 'America First Insight', 'Donald J. Trump']);
   for (const [method, path] of [['PUT', '/bindings'], ['POST', '/bindings'], ['DELETE', '/bindings/1'], ['POST', '/leaders'], ['PUT', '/leaders/1/recommendations'], ['POST', '/endorse']])
     assert.equal((await call(path, { method, body: [], token: s.token })).status, 404, `${method} ${path}`);
 });
@@ -196,7 +196,7 @@ test('fill-in rules: every candidate race gets a pick, with a plain reason', () 
 test('endorsements browser: attributed picks by state', async () => {
   const tok = await login('demo@example.org');
   const tx = (await call('/endorsements?state=TX', { token: tok })).data;
-  assert.deepEqual(tx.sources, ['America First Insight', 'Donald J. Trump']);
+  assert.deepEqual(tx.sources, ['Benton County Republican Party', 'America First Insight', 'Donald J. Trump']);
   const sen = tx.races.find((r) => r.race === 'US-SEN');
   assert.equal(sen.pick.sourceName, 'America First Insight');
   assert.ok(sen.pick.candidate.includes('Paxton'));
@@ -358,6 +358,9 @@ test('today: next action, quests, streak, claims', async () => {
   await call('/events', { method: 'POST', body: { kind: 'ballot_viewed:tx-2026-general' }, token: s.token });
   await call('/events', { method: 'POST', body: { kind: 'events_viewed' }, token: s.token });
   await call('/posts/share', { method: 'POST', body: { postId: 'join' }, token: s.token });
+  // Which three quests you get depends on your account; do the remind one too so one is always done.
+  const rem = (await call('/reminders', { token: s.token })).data;
+  await call('/reminders/share', { method: 'POST', body: { reminderId: (rem.reminders || rem)[0]?.id }, token: s.token });
   t = (await call('/today', { token: s.token })).data;
   const done = t.quests.quests.filter((q) => q.done);
   assert.ok(done.length >= 1);
