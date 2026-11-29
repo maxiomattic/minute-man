@@ -19,5 +19,10 @@ node scripts/build.mjs
 npx wrangler deploy --env="$env"
 
 url="https://$host.careride.workers.dev"
-live=$(curl -fsS --retry 3 "$url/version.json?t=$(date +%s)" | node -pe 'JSON.parse(require("fs").readFileSync(0)).version')
-echo "Deployed $(node -pe 'require("./www/version.json").version') to $url (live: $live)"
+want=$(node -pe 'require("./www/version.json").version')
+for _ in $(seq 1 15); do  # new assets can take a few seconds to reach every edge
+  live=$(curl -fsS --retry 3 "$url/version.json?t=$RANDOM$RANDOM" | node -pe 'JSON.parse(require("fs").readFileSync(0)).version' || true)
+  [[ "$live" == "$want" ]] && break
+  sleep 2
+done
+echo "Deployed $want to $url (live: $live)"
