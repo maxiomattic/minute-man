@@ -4,6 +4,8 @@
 // Drop-box coordinates come from the US Census geocoder. No sample people: v2 runs on real accounts.
 import { ingest } from './app.js';
 import { loadSources } from './seed.js';
+import BALLOT_2026 from './data/ballot-wa-benton-2026.json' with { type: 'json' };
+import BCRP_WA from './data/endorsements-wa.json' with { type: 'json' };
 
 export const WA_RULES = {
   covered: false, // only the counties below get the full experience
@@ -69,11 +71,19 @@ export const WA_ELECTIONS = [
   el('wa-2027-11', 'General Election', 'general', '2027-11-02', 'wa', '2027-10-25', '2027-10-15'),
 ];
 
+export const BENTON_LDS = [8, 14, 15, 16];
+
 export function waData() {
   return {
     jurisdictions: [
       { id: 'wa', name: 'Washington', rules: WA_RULES },
       { id: 'wa-benton', name: 'Benton County, Washington', parentId: 'wa', rules: BENTON_RULES },
+      // Legislative districts inside the county, matched from the Census lookup (most specific wins).
+      // Each inherits Benton's rules and elections through the parent chain. West Richland is split 8 / 16.
+      ...BENTON_LDS.map((ld) => ({
+        id: `wa-benton-ld${ld}`, name: `Benton County, Legislative District ${ld}`, parentId: 'wa-benton',
+        rules: { match: { state: 'WA', county: 'Benton County', sldu: String(ld) } },
+      })),
     ],
     pollingPlaces: DROP_BOXES.map(([name, street, cityZip, drive, lat, lng]) => ({
       jurisdictionId: 'wa-benton', kind: 'dropbox', name, address: `${street}, ${cityZip.replace(/ (\d{5})$/, ', WA $1')}`,
@@ -83,9 +93,47 @@ export function waData() {
   };
 }
 
-/** Reference data only; safe to run on every start. */
+/**
+ * One election's ballot plus a source's picks, as a POST /api/admin/ingest body.
+ * `ballot` has the shape of src/data/ballot-wa-benton-2026.json: { election, contests: [{ id, race, title,
+ * kind, scope (jurisdiction id), description?, choices: [{ id, label, party }] }] }.
+ * `endorsements` has the shape of src/data/endorsements-wa.json; only rows for this election
+ * (`election` field) whose race is on the ballot become picks. Measures get a pick only from a
+ * source that took a position; candidate races without one are filled in later by fallbackPick.
+ */
+export function ballotPayload(ballot, endorsements = []) {
+  const e = ballot.election;
+  const contests = ballot.contests.map((c) => ({
+    id: c.id, title: c.title, kind: c.kind || 'candidate', voteFor: c.voteFor || 1, description: c.description || null,
+    jurisdictionId: c.scope || e.jurisdictionId || 'wa',
+    choices: c.choices.map(({ id, label, party }) => ({ id, label, party: party || null })),
+  }));
+  const recommendations = endorsements
+    .filter((x) => (x.election || e.id) === e.id)
+    .map((x) => {
+      const c = ballot.contests.find((k) => k.race === x.race);
+      return c && { source: x.source, contestId: c.id, candidate: x.candidate, note: x.note || null };
+    })
+    .filter(Boolean);
+  return {
+    elections: [{
+      id: e.id, name: e.name, kind: e.kind, date: e.date, jurisdictionId: e.jurisdictionId || 'wa',
+      registrationDeadline: e.registrationDeadline, earlyVotingStart: e.ballotsOut, contests,
+    }],
+    recommendations,
+  };
+}
+
+/** The real Nov 3, 2026 general election ballot for Benton County with BCRP's picks (preview/testing). */
+export const wa2026Payload = () => ballotPayload(BALLOT_2026, BCRP_WA);
+
+/**
+ * Reference data only; safe to run on every start. With `preview`, also loads the (past) Nov 3, 2026
+ * general election and BCRP's picks so the ballot can be seen working with the clock set before it.
+ */
 export async function seedWa(db, { preview = false } = {}) {
   // The TX showcase's state row has no rules; make sure WA has its own before anything matches it.
   ingest(db, waData());
   await loadSources(db);
+  if (preview) ingest(db, wa2026Payload());
 }

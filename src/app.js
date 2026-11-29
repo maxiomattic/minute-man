@@ -17,6 +17,7 @@ class HttpError extends Error {
 const bad = (msg) => new HttpError(400, msg);
 import { clockConfig, localDay } from './time.js';
 import { SOURCES, bindDefaults } from './sources.js';
+import { applyPicks } from './picks.js';
 import { censusGeocode, matchJurisdiction } from './geocode.js';
 import ENDORSEMENTS from './data/endorsements.json' with { type: 'json' };
 const today = () => localDay();
@@ -849,6 +850,8 @@ export function ingest(db, data) {
         });
       });
     }
+    // Source picks for contests (now) in the database: [{ source: 'bcrp', contestId, candidate | choiceIds, note }].
+    if (data.recommendations) Object.assign(n, applyPicks(db, data.recommendations));
   });
   return n;
 }

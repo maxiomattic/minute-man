@@ -40,7 +40,7 @@ test('first open: an account with no questions, then address is the first step',
 test('Benton County address: covered, drop boxes, next election Feb 9', async () => {
   const t = await start();
   const a = await call('/me/address', { method: 'POST', token: t, body: { address: '3100 Belmont Blvd, West Richland, WA' } });
-  assert.equal(a.jurisdictionId, 'wa-benton');
+  assert.equal(a.jurisdictionId, 'wa-benton-ld8'); // Benton County, Legislative District 8
   assert.equal(a.lat, 46.27);
   const h = await call('/v2/home', { token: t });
   assert.equal(h.me.covered, true);

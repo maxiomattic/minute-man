@@ -7,6 +7,7 @@
 import { ingest, hashPw } from './app.js';
 import { localDay, utcAt } from './time.js';
 import { SOURCES, bindDefaults } from './sources.js';
+import { matchChoice } from './picks.js';
 import BALLOT from './data/ballot-tx-ellis.json' with { type: 'json' };
 import ENDORSEMENTS from './data/endorsements.json' with { type: 'json' };
 
@@ -74,17 +75,7 @@ export function demoData() {
 }
 
 // ---------- endorsement sources ----------
-const lastName = (s) => s.replace(/,? (Jr\.|Sr\.|II|III|IV)$/i, '').trim().split(/\s+/).pop().toLowerCase();
-const firstName = (s) => s.replace(/^Dr\.\s*/i, '').trim().split(/\s+/)[0].toLowerCase();
-const sameFirst = (a, b) => a === b || a.startsWith(b) || b.startsWith(a) || (a[0] === b[0] && Math.min(a.length, b.length) <= 3);
-
-/** The choice in `choices` that an endorsement of `candidate` refers to, if any. */
-export function matchChoice(choices, candidate) {
-  const ln = lastName(candidate);
-  const fn = firstName(candidate);
-  const hits = choices.filter((c) => lastName(c.label) === ln);
-  return hits.length === 1 ? hits[0] : hits.find((c) => sameFirst(firstName(c.label), fn)) || null;
-}
+export { matchChoice } from './picks.js';
 
 /** Create (or find) the AFI and Trump leaders and load their picks for every seeded contest. */
 export async function loadSources(db) {

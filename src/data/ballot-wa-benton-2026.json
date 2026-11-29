@@ -1,0 +1,704 @@
+{
+ "election": {
+  "id": "wa-2026-11",
+  "name": "General Election",
+  "kind": "general",
+  "date": "2026-11-03",
+  "registrationDeadline": "2026-10-26",
+  "ballotsOut": "2026-10-16"
+ },
+ "area": "Benton County, Washington. West Richland voters are in Congressional District 4 and either Legislative District 8 or 16.",
+ "order": "WAC 434-230-045 ballot order: state measures, federal, state legislative, county partisan offices, judicial, then special purpose districts.",
+ "scopes": {
+  "wa": "every Washington voter",
+  "wa-benton": "every Benton County voter",
+  "wa-benton-ld8": "Legislative District 8",
+  "wa-benton-ld14": "Legislative District 14",
+  "wa-benton-ld15": "Legislative District 15",
+  "wa-benton-ld16": "Legislative District 16"
+ },
+ "notIncluded": [
+  "City of Richland Council Position 4 (Kyle Saltz, Mary S. Lipton): Richland city only, not West Richland.",
+  "City of Benton City Propositions 1 and 2, and Kiona-Benton City School District No. 52 Proposition 1: not on West Richland ballots.",
+  "No West Richland city or Richland School District measure was on the Nov 3, 2026 ballot (none in the county pamphlet)."
+ ],
+ "sources": [
+  {
+   "name": "Washington Secretary of State, 2026 General Election Voters' Pamphlet, Edition 13 (Benton County), including the Benton County local voters' pamphlet (pp. 45-71)",
+   "url": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf",
+   "read": "2026-11-28"
+  },
+  {
+   "name": "Washington Secretary of State, 2026 election calendar (ballots mailed Oct 16, register online by Oct 26)",
+   "url": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=3",
+   "read": "2026-11-28"
+  },
+  {
+   "name": "US Census geocoder (3100 Belmont Blvd, West Richland: CD 4, LD 8)",
+   "url": "https://geocoding.geo.census.gov/geocoder/",
+   "read": "2026-11-28"
+  }
+ ],
+ "contests": [
+  {
+   "id": "wa26-ip26-645",
+   "race": "IP26-645",
+   "title": "Initiative Measure No. IP26-645 (state and local taxes)",
+   "kind": "measure",
+   "description": "This measure would repeal a 9.9% tax on annual individual income over $1,000,000; prohibit taxes measured by individual income and taxes on individual income or the receipt of individual income; and define “income.” This measure would decrease funding for public K-12 education, higher education (including universities and community colleges), and human services (primarily healthcare). Should this measure be enacted into law?",
+   "choices": [
+    {
+     "id": "wa26-ip26-645-yes",
+     "label": "Yes"
+    },
+    {
+     "id": "wa26-ip26-645-no",
+     "label": "No"
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=9",
+   "sort": 0,
+   "scope": "wa"
+  },
+  {
+   "id": "wa26-il26-001",
+   "race": "IL26-001",
+   "title": "Initiative Measure No. IL26-001 (parental rights in public school)",
+   "kind": "measure",
+   "description": "This measure would repeal amendments to a statute listing certain rights of parents and guardians of public-school children and re-enact the law as it was originally enacted by Initiative to the Legislature 2081. Should this measure be enacted into law?",
+   "choices": [
+    {
+     "id": "wa26-il26-001-yes",
+     "label": "Yes"
+    },
+    {
+     "id": "wa26-il26-001-no",
+     "label": "No"
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=15",
+   "sort": 1,
+   "scope": "wa"
+  },
+  {
+   "id": "wa26-il26-638",
+   "race": "IL26-638",
+   "title": "Initiative Measure No. IL26-638 (girls' school sports)",
+   "kind": "measure",
+   "description": "This measure would prohibit students it defines as “biologically male” from competing in certain school athletic activities intended for female students only. It would require verification of biological sex by students’ healthcare providers. Should this measure be enacted into law?",
+   "choices": [
+    {
+     "id": "wa26-il26-638-yes",
+     "label": "Yes"
+    },
+    {
+     "id": "wa26-il26-638-no",
+     "label": "No"
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=20",
+   "sort": 2,
+   "scope": "wa"
+  },
+  {
+   "id": "wa26-us-house-4",
+   "race": "US-HOUSE-4",
+   "title": "U.S. Representative, District 4",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-us-house-4-0",
+     "label": "Amanda McKinney",
+     "party": "Republican"
+    },
+    {
+     "id": "wa26-us-house-4-1",
+     "label": "John Duresky",
+     "party": "Democratic"
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=24",
+   "sort": 3,
+   "scope": "wa-benton"
+  },
+  {
+   "id": "wa26-state-sen-8",
+   "race": "STATE-SEN-8",
+   "title": "State Senator, District 8",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-state-sen-8-0",
+     "label": "Nikki Torres",
+     "party": "Republican"
+    },
+    {
+     "id": "wa26-state-sen-8-1",
+     "label": "Gabe Galbraith",
+     "party": "Republican"
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=27",
+   "sort": 4,
+   "scope": "wa-benton-ld8"
+  },
+  {
+   "id": "wa26-state-house-8-1",
+   "race": "STATE-HOUSE-8-1",
+   "title": "State Representative, District 8, Position 1",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-state-house-8-1-0",
+     "label": "Stephanie Barnard",
+     "party": "Republican",
+     "incumbent": true
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=28",
+   "sort": 5,
+   "scope": "wa-benton-ld8"
+  },
+  {
+   "id": "wa26-state-house-8-2",
+   "race": "STATE-HOUSE-8-2",
+   "title": "State Representative, District 8, Position 2",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-state-house-8-2-0",
+     "label": "April Connors",
+     "party": "Republican",
+     "incumbent": true
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=29",
+   "sort": 6,
+   "scope": "wa-benton-ld8"
+  },
+  {
+   "id": "wa26-state-house-14-1",
+   "race": "STATE-HOUSE-14-1",
+   "title": "State Representative, District 14, Position 1",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-state-house-14-1-0",
+     "label": "Gloria Mendoza",
+     "party": "Republican",
+     "incumbent": true
+    },
+    {
+     "id": "wa26-state-house-14-1-1",
+     "label": "Chelsea Dimas",
+     "party": "Democratic"
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=30",
+   "sort": 7,
+   "scope": "wa-benton-ld14"
+  },
+  {
+   "id": "wa26-state-house-14-2",
+   "race": "STATE-HOUSE-14-2",
+   "title": "State Representative, District 14, Position 2",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-state-house-14-2-0",
+     "label": "Deb Manjarrez",
+     "party": "Republican",
+     "incumbent": true
+    },
+    {
+     "id": "wa26-state-house-14-2-1",
+     "label": "Ezequiel Morfin",
+     "party": "Democratic"
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=31",
+   "sort": 8,
+   "scope": "wa-benton-ld14"
+  },
+  {
+   "id": "wa26-state-sen-15",
+   "race": "STATE-SEN-15",
+   "title": "State Senator, District 15",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-state-sen-15-0",
+     "label": "Jeremie Dufault",
+     "party": "Republican",
+     "incumbent": true
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=32",
+   "sort": 9,
+   "scope": "wa-benton-ld15"
+  },
+  {
+   "id": "wa26-state-house-15-1",
+   "race": "STATE-HOUSE-15-1",
+   "title": "State Representative, District 15, Position 1",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-state-house-15-1-0",
+     "label": "Chris Corry",
+     "party": "Republican",
+     "incumbent": true
+    },
+    {
+     "id": "wa26-state-house-15-1-1",
+     "label": "Jack McEntire",
+     "party": "Democratic"
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=33",
+   "sort": 10,
+   "scope": "wa-benton-ld15"
+  },
+  {
+   "id": "wa26-state-house-15-2",
+   "race": "STATE-HOUSE-15-2",
+   "title": "State Representative, District 15, Position 2",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-state-house-15-2-0",
+     "label": "Reedy Berg",
+     "party": "Republican"
+    },
+    {
+     "id": "wa26-state-house-15-2-1",
+     "label": "Liz Hallock",
+     "party": "No Kings"
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=34",
+   "sort": 11,
+   "scope": "wa-benton-ld15"
+  },
+  {
+   "id": "wa26-state-house-16-1",
+   "race": "STATE-HOUSE-16-1",
+   "title": "State Representative, District 16, Position 1",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-state-house-16-1-0",
+     "label": "Mark Klicker",
+     "party": "Republican",
+     "incumbent": true
+    },
+    {
+     "id": "wa26-state-house-16-1-1",
+     "label": "Kyle Palmer",
+     "party": "Democratic"
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=35",
+   "sort": 12,
+   "scope": "wa-benton-ld16"
+  },
+  {
+   "id": "wa26-state-house-16-2",
+   "race": "STATE-HOUSE-16-2",
+   "title": "State Representative, District 16, Position 2",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-state-house-16-2-0",
+     "label": "Skyler Rude",
+     "party": "Republican",
+     "incumbent": true
+    },
+    {
+     "id": "wa26-state-house-16-2-1",
+     "label": "Derek Sarley",
+     "party": "Democratic"
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=36",
+   "sort": 13,
+   "scope": "wa-benton-ld16"
+  },
+  {
+   "id": "wa26-benton-assessor",
+   "race": "BENTON-ASSESSOR",
+   "title": "Benton County Assessor",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-benton-assessor-0",
+     "label": "Bill Spencer",
+     "party": "Republican",
+     "incumbent": true
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=48",
+   "sort": 14,
+   "scope": "wa-benton"
+  },
+  {
+   "id": "wa26-benton-auditor",
+   "race": "BENTON-AUDITOR",
+   "title": "Benton County Auditor",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-benton-auditor-0",
+     "label": "Brenda Chilton",
+     "party": "Republican",
+     "incumbent": true
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=49",
+   "sort": 15,
+   "scope": "wa-benton"
+  },
+  {
+   "id": "wa26-benton-clerk",
+   "race": "BENTON-CLERK",
+   "title": "Benton County Clerk",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-benton-clerk-0",
+     "label": "Josie Delvin",
+     "party": "Republican"
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=50",
+   "sort": 16,
+   "scope": "wa-benton"
+  },
+  {
+   "id": "wa26-benton-commissioner-2",
+   "race": "BENTON-COMMISSIONER-2",
+   "title": "Benton County Commissioner, District 2",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-benton-commissioner-2-0",
+     "label": "Michael Alvarez",
+     "party": "Republican",
+     "incumbent": true
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=51",
+   "sort": 17,
+   "scope": "wa-benton"
+  },
+  {
+   "id": "wa26-benton-coroner",
+   "race": "BENTON-CORONER",
+   "title": "Benton County Coroner",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-benton-coroner-0",
+     "label": "William “Bill” Leach",
+     "party": "Republican",
+     "incumbent": true
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=52",
+   "sort": 18,
+   "scope": "wa-benton"
+  },
+  {
+   "id": "wa26-benton-prosecutor",
+   "race": "BENTON-PROSECUTOR",
+   "title": "Benton County Prosecuting Attorney",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-benton-prosecutor-0",
+     "label": "Eric Eisinger",
+     "party": "Republican",
+     "incumbent": true
+    },
+    {
+     "id": "wa26-benton-prosecutor-1",
+     "label": "Julie Long",
+     "party": "Republican"
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=53",
+   "sort": 19,
+   "scope": "wa-benton"
+  },
+  {
+   "id": "wa26-benton-sheriff",
+   "race": "BENTON-SHERIFF",
+   "title": "Benton County Sheriff (short and full term)",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-benton-sheriff-0",
+     "label": "Michael (Mike) Clark",
+     "party": "Republican",
+     "incumbent": true
+    },
+    {
+     "id": "wa26-benton-sheriff-1",
+     "label": "Brad Klippert",
+     "party": "Republican"
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=54",
+   "sort": 20,
+   "scope": "wa-benton"
+  },
+  {
+   "id": "wa26-benton-treasurer",
+   "race": "BENTON-TREASURER",
+   "title": "Benton County Treasurer",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-benton-treasurer-0",
+     "label": "Kenneth Spencer Jr",
+     "party": "Republican",
+     "incumbent": true
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=55",
+   "sort": 21,
+   "scope": "wa-benton"
+  },
+  {
+   "id": "wa26-supreme-1",
+   "race": "WA-SUPREME-1",
+   "title": "Supreme Court Justice, Position 1 (2-year unexpired term)",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-supreme-1-0",
+     "label": "Colleen Melody",
+     "party": null,
+     "incumbent": true
+    },
+    {
+     "id": "wa26-supreme-1-1",
+     "label": "Scott Edwards",
+     "party": null
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=38",
+   "sort": 22,
+   "scope": "wa"
+  },
+  {
+   "id": "wa26-supreme-3",
+   "race": "WA-SUPREME-3",
+   "title": "Supreme Court Justice, Position 3",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-supreme-3-0",
+     "label": "David Stevens",
+     "party": null
+    },
+    {
+     "id": "wa26-supreme-3-1",
+     "label": "Jaime Michelle Hawk",
+     "party": null
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=39",
+   "sort": 23,
+   "scope": "wa"
+  },
+  {
+   "id": "wa26-supreme-4",
+   "race": "WA-SUPREME-4",
+   "title": "Supreme Court Justice, Position 4",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-supreme-4-0",
+     "label": "Ian Birk",
+     "party": null
+    },
+    {
+     "id": "wa26-supreme-4-1",
+     "label": "Sean O’Donnell",
+     "party": null
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=40",
+   "sort": 24,
+   "scope": "wa"
+  },
+  {
+   "id": "wa26-supreme-5",
+   "race": "WA-SUPREME-5",
+   "title": "Supreme Court Justice, Position 5 (2-year unexpired term)",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-supreme-5-0",
+     "label": "Theo Angelis",
+     "party": null,
+     "incumbent": true
+    },
+    {
+     "id": "wa26-supreme-5-1",
+     "label": "Dave Larson",
+     "party": null
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=41",
+   "sort": 25,
+   "scope": "wa"
+  },
+  {
+   "id": "wa26-supreme-7",
+   "race": "WA-SUPREME-7",
+   "title": "Supreme Court Justice, Position 7",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-supreme-7-0",
+     "label": "Debra L. Stephens",
+     "party": null,
+     "incumbent": true
+    },
+    {
+     "id": "wa26-supreme-7-1",
+     "label": "Todd A. Bloom",
+     "party": null
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=42",
+   "sort": 26,
+   "scope": "wa"
+  },
+  {
+   "id": "wa26-appeals-3-2-1",
+   "race": "WA-APPEALS-3-2-1",
+   "title": "Court of Appeals Judge, Division 3, District 2, Position 1 (2-year unexpired term)",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-appeals-3-2-1-0",
+     "label": "Tyson R. Hill",
+     "party": null,
+     "incumbent": true
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=43",
+   "sort": 27,
+   "scope": "wa-benton"
+  },
+  {
+   "id": "wa26-benton-district-court-1",
+   "race": "BENTON-DISTRICT-COURT-1",
+   "title": "Benton County District Court Judge 1",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-benton-district-court-1-0",
+     "label": "Talesha Sams",
+     "party": null
+    },
+    {
+     "id": "wa26-benton-district-court-1-1",
+     "label": "Michael “Mike” Rio",
+     "party": null
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=56",
+   "sort": 28,
+   "scope": "wa-benton"
+  },
+  {
+   "id": "wa26-benton-district-court-2",
+   "race": "BENTON-DISTRICT-COURT-2",
+   "title": "Benton County District Court Judge 2",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-benton-district-court-2-0",
+     "label": "James “Jim” Bell",
+     "party": null
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=57",
+   "sort": 29,
+   "scope": "wa-benton"
+  },
+  {
+   "id": "wa26-benton-district-court-3",
+   "race": "BENTON-DISTRICT-COURT-3",
+   "title": "Benton County District Court Judge 3",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-benton-district-court-3-0",
+     "label": "Dan Kathren",
+     "party": null
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=58",
+   "sort": 30,
+   "scope": "wa-benton"
+  },
+  {
+   "id": "wa26-benton-district-court-4",
+   "race": "BENTON-DISTRICT-COURT-4",
+   "title": "Benton County District Court Judge 4",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-benton-district-court-4-0",
+     "label": "Jennifer Johnson",
+     "party": null
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=58",
+   "sort": 31,
+   "scope": "wa-benton"
+  },
+  {
+   "id": "wa26-benton-district-court-5",
+   "race": "BENTON-DISTRICT-COURT-5",
+   "title": "Benton County District Court Judge 5",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-benton-district-court-5-0",
+     "label": "Jennifer M. (Lampson) Azure",
+     "party": null
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=59",
+   "sort": 32,
+   "scope": "wa-benton"
+  },
+  {
+   "id": "wa26-benton-pud-2",
+   "race": "BENTON-PUD-2",
+   "title": "Benton County Public Utility District Commissioner, Position 2",
+   "kind": "candidate",
+   "choices": [
+    {
+     "id": "wa26-benton-pud-2-0",
+     "label": "Roy C. “Dewey” Holliday",
+     "party": null
+    },
+    {
+     "id": "wa26-benton-pud-2-1",
+     "label": "Micah Valentine",
+     "party": null
+    }
+   ],
+   "source": "https://www.sos.wa.gov/sites/default/files/2026-10/Voters%20Pamphlet%202026%20-%20Edition%2013%20-%20Benton.pdf#page=60",
+   "sort": 33,
+   "scope": "wa-benton"
+  }
+ ]
+}

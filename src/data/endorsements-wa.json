@@ -1,0 +1,416 @@
+[
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "US-HOUSE-4",
+  "candidate": "Amanda McKinney",
+  "party": "R",
+  "status": "Open seat",
+  "note": "",
+  "url": "https://bcrpwa.com/endorsement-alert-2/",
+  "raceLabel": "U.S. House, Washington District 4",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-08",
+  "race": "US-HOUSE-4",
+  "candidate": "Jerrod Sessler",
+  "party": "R",
+  "status": "Primary endorsement (May 14, 2026); did not advance to the general",
+  "note": "",
+  "url": "https://bcrpwa.com/recent-candidate-endorsements-2/",
+  "raceLabel": "U.S. House, Washington District 4 (Aug 4, 2026 primary)"
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "STATE-SEN-8",
+  "candidate": "Gabe Galbraith",
+  "party": "R",
+  "status": "",
+  "note": "",
+  "url": "https://bcrpwa.com/recent-candidate-endorsements/",
+  "raceLabel": "State Senate, District 8",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "STATE-HOUSE-8-1",
+  "candidate": "Stephanie Barnard",
+  "party": "R",
+  "status": "Incumbent",
+  "note": "",
+  "url": "https://bcrpwa.com/recent-candidate-endorsements-2/",
+  "raceLabel": "State House, District 8, Position 1",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "STATE-HOUSE-8-2",
+  "candidate": "April Connors",
+  "party": "R",
+  "status": "Incumbent",
+  "note": "",
+  "url": "https://bcrpwa.com/recent-candidate-endorsements-2/",
+  "raceLabel": "State House, District 8, Position 2",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "STATE-HOUSE-14-1",
+  "candidate": "Gloria Mendoza",
+  "party": "R",
+  "status": "Incumbent",
+  "note": "",
+  "url": "https://bcrpwa.com/endorsement-alert-2/",
+  "raceLabel": "State House, District 14, Position 1",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "STATE-HOUSE-14-2",
+  "candidate": "Deb Manjarrez",
+  "party": "R",
+  "status": "Incumbent",
+  "note": "",
+  "url": "https://bcrpwa.com/endorsement-alert-2/",
+  "raceLabel": "State House, District 14, Position 2",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "STATE-SEN-15",
+  "candidate": "Jeremie Dufault",
+  "party": "R",
+  "status": "Incumbent",
+  "note": "",
+  "url": "https://bcrpwa.com/recent-candidate-endorsements-2/",
+  "raceLabel": "State Senate, District 15",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "STATE-HOUSE-15-1",
+  "candidate": "Chris Corry",
+  "party": "R",
+  "status": "Incumbent",
+  "note": "",
+  "url": "https://bcrpwa.com/endorsement-alert-2/",
+  "raceLabel": "State House, District 15, Position 1",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "STATE-HOUSE-15-2",
+  "candidate": "Reedy Berg",
+  "party": "R",
+  "status": "",
+  "note": "",
+  "url": "https://bcrpwa.com/endorsement-alert/",
+  "raceLabel": "State House, District 15, Position 2",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "BENTON-SHERIFF",
+  "candidate": "Michael Clark",
+  "party": "R",
+  "status": "Incumbent",
+  "note": "",
+  "url": "https://bcrpwa.com/recent-candidate-endorsements/",
+  "raceLabel": "Benton County Sheriff",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "BENTON-PROSECUTOR",
+  "candidate": "Eric Eisinger",
+  "party": "R",
+  "status": "Incumbent",
+  "note": "",
+  "url": "https://bcrpwa.com/recent-candidate-endorsements/",
+  "raceLabel": "Benton County Prosecuting Attorney",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "BENTON-COMMISSIONER-2",
+  "candidate": "Michael Alvarez",
+  "party": "R",
+  "status": "Incumbent",
+  "note": "",
+  "url": "https://bcrpwa.com/recent-candidate-endorsements/",
+  "raceLabel": "Benton County Commissioner, District 2",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "BENTON-CORONER",
+  "candidate": "Bill Leach",
+  "party": "R",
+  "status": "Incumbent",
+  "note": "",
+  "url": "https://bcrpwa.com/recent-candidate-endorsements/",
+  "raceLabel": "Benton County Coroner",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "BENTON-TREASURER",
+  "candidate": "Ken Spencer",
+  "party": "R",
+  "status": "Incumbent",
+  "note": "",
+  "url": "https://bcrpwa.com/recent-candidate-endorsements/",
+  "raceLabel": "Benton County Treasurer",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "BENTON-ASSESSOR",
+  "candidate": "Bill Spencer",
+  "party": "R",
+  "status": "Incumbent",
+  "note": "",
+  "url": "https://bcrpwa.com/recent-candidate-endorsements/",
+  "raceLabel": "Benton County Assessor",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "BENTON-AUDITOR",
+  "candidate": "Brenda Chilton",
+  "party": "R",
+  "status": "Incumbent",
+  "note": "",
+  "url": "https://bcrpwa.com/recent-candidate-endorsements/",
+  "raceLabel": "Benton County Auditor",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "BENTON-PUD-2",
+  "candidate": "Micah Valentine",
+  "party": "",
+  "status": "",
+  "note": "",
+  "url": "https://bcrpwa.com/recent-candidate-endorsements/",
+  "raceLabel": "Benton PUD Commissioner, Position 2",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "RICHLAND-COUNCIL-4",
+  "candidate": "Kyle Saltz",
+  "party": "",
+  "status": "",
+  "note": "",
+  "url": "https://bcrpwa.com/endorsement-alert/",
+  "raceLabel": "Richland City Council, Position 4",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "BENTON-DISTRICT-COURT-1",
+  "candidate": "Michael Rio",
+  "party": "",
+  "status": "",
+  "note": "On the Benton County Republican Party's judicial recommendations.",
+  "url": "https://bcrpwa.com/election-2026/",
+  "raceLabel": "Benton County District Court Judge 1"
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "WA-SUPREME-1",
+  "candidate": "Scott Edwards",
+  "party": "",
+  "status": "",
+  "note": "On the Benton County Republican Party's judicial recommendations.",
+  "url": "https://bcrpwa.com/wa-state-supreme-court-judicial-recommendations/",
+  "raceLabel": "WA Supreme Court, Position 1",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "WA-SUPREME-3",
+  "candidate": "David Stevens",
+  "party": "",
+  "status": "",
+  "note": "On the Benton County Republican Party's judicial recommendations.",
+  "url": "https://bcrpwa.com/wa-state-supreme-court-judicial-recommendations/",
+  "raceLabel": "WA Supreme Court, Position 3",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "WA-SUPREME-4",
+  "candidate": "Sean O’Donnell",
+  "party": "",
+  "status": "",
+  "note": "On the Benton County Republican Party's judicial recommendations.",
+  "url": "https://bcrpwa.com/wa-state-supreme-court-judicial-recommendations/",
+  "raceLabel": "WA Supreme Court, Position 4",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "WA-SUPREME-5",
+  "candidate": "David Larson",
+  "party": "",
+  "status": "",
+  "note": "On the Benton County Republican Party's judicial recommendations.",
+  "url": "https://bcrpwa.com/wa-state-supreme-court-judicial-recommendations/",
+  "raceLabel": "WA Supreme Court, Position 5",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "WA-SUPREME-7",
+  "candidate": "Todd Bloom",
+  "party": "",
+  "status": "",
+  "note": "On the Benton County Republican Party's judicial recommendations.",
+  "url": "https://bcrpwa.com/wa-state-supreme-court-judicial-recommendations/",
+  "raceLabel": "WA Supreme Court, Position 7",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "IL26-001",
+  "candidate": "Yes",
+  "party": "",
+  "status": "",
+  "note": "Strengthen Communication Between Parents & Schools – Vote Yes! IL26-001 strengthens communication between parents and schools by re-enacting I-2081.",
+  "url": "https://bcrpwa.com/vote-yes-on-the-initiatives-yes-on-all-three/",
+  "raceLabel": "Initiative Measure No. IL26-001",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "IL26-638",
+  "candidate": "Yes",
+  "party": "",
+  "status": "",
+  "note": "Protect Fairness In Girl’s Sports – Vote Yes! IL26-638 will protect fairness in girls’ sports by prohibiting biological men from competing in female athletics.",
+  "url": "https://bcrpwa.com/vote-yes-on-the-initiatives-yes-on-all-three/",
+  "raceLabel": "Initiative Measure No. IL26-638",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ },
+ {
+  "source": "bcrp",
+  "state": "WA",
+  "election": "wa-2026-11",
+  "race": "IP26-645",
+  "candidate": "Yes",
+  "party": "",
+  "status": "",
+  "note": "Repeal The Income Tax – Vote Yes! IP26-645 Repeals Bob Ferguson’s unconstitutional 9.9% tax on annual individual income over $1,000,000; prohibits taxes measured by individual income and taxes on individual income or the receipt of individual income; and defines “income.”",
+  "url": "https://bcrpwa.com/vote-yes-on-the-initiatives-yes-on-all-three/",
+  "raceLabel": "Initiative Measure No. IP26-645",
+  "alsoListed": [
+   "https://bcrpwa.com/election-2026/"
+  ]
+ }
+]
