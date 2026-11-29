@@ -62,3 +62,9 @@ Live: https://cvas.careride.workers.dev (Cloudflare Worker + Durable Object SQLi
 - [ ] Precinct-chair claim is self-reported; could verify against county party rosters
 - [x] Source published at https://github.com/maxiomattic/minute-man (public, MIT)
 - [ ] Election lawyer review before public launch (see README "Legal design")
+
+## v2
+- [x] Build: `scripts/build.mjs` (esbuild) turns web/ into www/ with CSS and JS inlined in index.html, version 2.0.<commit count>, www/version.json and the live-update zip www/ota/<version>.zip
+- [x] Web updates: `web/sw.js` caches the shell cache-first under a versioned cache; a new deploy installs in the background and is used on the next open
+- [x] Phone updates: `@capgo/capacitor-updater` 8.54, self-hosted (`/api/ota/check` answers from www/version.json); APK versionName/versionCode stamped from the build
+- [x] Workers `minute-man` (prod) and `minute-man-preview` (`env.preview`: preview ballot, clock Oct 20, 2026), admin token secret set on both; `scripts/release.sh [--preview]`

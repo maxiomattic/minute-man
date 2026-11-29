@@ -48,14 +48,18 @@ These choices are built in on purpose. Have an election lawyer review before a p
 
 ## Run
 
-Live: https://cvas.careride.workers.dev
+Live (v2): https://minute-man.careride.workers.dev, preview (Nov 3, 2026 ballot, clock on Oct 20, 2026): https://minute-man-preview.careride.workers.dev. The v1 worker (https://cvas.careride.workers.dev) is no longer deployed from this branch.
 
 ```
-npm start                 # local dev server, http://127.0.0.1:8787, demo data seeded on first run
-npm test                  # 34 tests
-npx wrangler deploy       # deploy web + API to Cloudflare
-scripts/android.sh        # build the Android app, install it on the connected phone and launch it
+npm start                    # local dev server, http://127.0.0.1:8787, demo data seeded on first run
+npm test                     # tests
+npm run build                # web/ -> www/ (one inlined index.html, sw.js, version.json, ota/<version>.zip)
+scripts/release.sh           # build and deploy production; prints the live version
+scripts/release.sh --preview # build and deploy the preview worker
+scripts/android.sh           # build the Android app from www/, install it on the connected phone and launch it
 ```
+
+Versions are `2.0.<commit count>`, so commit before releasing. The admin token for both workers is in `~/.config/minute-man/admin-token` (`GET /api/admin/devices` with `Authorization: Bearer <token>` lists what each install runs).
 
 See `MOBILE.md` for Android and iOS details.
 
@@ -79,6 +83,8 @@ Made up: the sample voters and the 19 neighbors on the feed and leaderboards, th
 ## Architecture
 
 One request handler (`createApp(db)` in `src/app.js`, Fetch API) runs in two places: Node (`src/server.js`, `node:sqlite`) for local work, and a Cloudflare Worker (`src/worker.js`) that forwards `/api/*` to a single SQLite-backed Durable Object and serves `public/` as static assets. The frontend is plain JavaScript ES modules with no build step; the same `public/` folder is the web app and the Capacitor app (which calls the Cloudflare API).
+
+**v2 build and updates.** The app's source is `web/`; `scripts/build.mjs` bundles and minifies `web/app.js` and `web/styles.css` with esbuild and inlines both into `www/index.html`, so the first load is one request. `www/` is the Worker's assets and the Capacitor `webDir`. The web app updates through `web/sw.js` (cache-first shell, versioned cache, new version used on the next open, never a reload mid-session). The phone app updates through a self-hosted Capgo live update (`@capgo/capacitor-updater`): it POSTs `/api/ota/check`, the Worker answers from `www/version.json` with `www/ota/<version>.zip` and its SHA-256, the plugin downloads in the background and switches when the app is backgrounded. The APK's versionName is the build version it shipped with.
 
 | File | What |
 |---|---|
