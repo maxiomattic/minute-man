@@ -58,7 +58,7 @@ async function otaCheck(request, env, ctx) {
     })).catch(() => {}));
   }
   if (!v?.bundle || !running || cmp(v.version, running) <= 0) return json({ kind: 'up_to_date', message: 'No new version available', error: 'no_new_version_available' });
-  return json({ version: v.version, url: new URL(v.bundle, request.url).href, checksum: v.checksum });
+  return json({ version: v.version, url: new URL('/' + v.bundle, request.url).href, checksum: v.checksum });
 }
 
 export default {

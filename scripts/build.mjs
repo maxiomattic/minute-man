@@ -43,10 +43,10 @@ if (existsSync(join(web, 'static'))) cpSync(join(web, 'static'), out, { recursiv
 // 2. JS and CSS, minified, inlined into index.html.
 const define = { __VERSION__: JSON.stringify(version), __BUILT_AT__: JSON.stringify(builtAt), __COMMIT__: JSON.stringify(commit) };
 const js = (await build({
-  entryPoints: [join(web, 'app.js')], bundle: true, minify: true, format: 'esm', target: ['es2020', 'chrome90', 'safari14'],
+  entryPoints: [join(web, 'app.js')], bundle: true, minify: true, format: 'esm', target: 'es2020',
   define, write: false, legalComments: 'none',
 })).outputFiles[0].text;
-const css = (await transform(readFileSync(join(web, 'styles.css'), 'utf8'), { loader: 'css', minify: true, target: ['chrome90', 'safari14'] })).code;
+const css = (await transform(readFileSync(join(web, 'styles.css'), 'utf8'), { loader: 'css', minify: true, target: ['chrome90', 'safari15'] })).code;
 
 let html = readFileSync(join(web, 'index.html'), 'utf8').replace(/>\s*\n\s*</g, '><'); // drop whitespace between tags
 const safeJs = js.replace(/<\/script/gi, '<\\/script');
