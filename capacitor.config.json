@@ -1,7 +1,7 @@
 {
   "appId": "org.cvas.app",
   "appName": "Minute Man",
-  "webDir": "public",
+  "webDir": "www",
   "server": {
     "androidScheme": "https"
   },
@@ -21,6 +21,17 @@
       "insetsHandling": "css",
       "style": "DEFAULT",
       "initialViewportFitValueHint": "cover"
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": true,
+      "directUpdate": false,
+      "updateUrl": "https://minute-man.careride.workers.dev/api/ota/check",
+      "statsUrl": "",
+      "appReadyTimeout": 10000,
+      "responseTimeout": 20,
+      "autoDeleteFailed": true,
+      "autoDeletePrevious": true,
+      "resetWhenUpdate": true
     }
   }
 }

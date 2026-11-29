@@ -7,12 +7,16 @@
   "license": "MIT",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "build": "node scripts/build.mjs",
+    "release": "scripts/release.sh",
+    "release:preview": "scripts/release.sh --preview"
   },
   "engines": {
     "node": ">=22.5"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "wrangler": "^4.167.0"
   },
   "dependencies": {
@@ -26,6 +30,7 @@
     "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/share": "^8.0.3",
     "@capacitor/splash-screen": "^8.0.2",
-    "@capacitor/status-bar": "^8.0.4"
+    "@capacitor/status-bar": "^8.0.4",
+    "@capgo/capacitor-updater": "^8.54.2"
   }
 }

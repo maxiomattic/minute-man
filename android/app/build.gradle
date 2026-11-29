@@ -7,8 +7,10 @@ android {
         applicationId "org.cvas.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // scripts/android.sh stamps these from the web build (www/version.json): 2.0.N -> versionCode N.
+        // The live updater (Capgo) reports versionName as the native/builtin version.
+        versionCode((project.findProperty('cvasVersionCode') ?: '1') as int)
+        versionName(project.findProperty('cvasVersionName') ?: '1.0')
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
