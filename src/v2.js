@@ -175,8 +175,8 @@ export function v2Routes(route, { db, HttpError, bad, ballotFor, issueSession, h
     const contests = election ? ballotFor(user, election) : [];
     return {
       version, today: d,
-      me: { id: user.id, name: user.name || '', homeLabel: user.home_label, covered: !!rules.covered, saved: !user.guest, invite: inviteCode(db, user) },
-      step: state.step, checklist: state.checklist, election: state.election,
+      me: { id: user.id, name: user.name || '', homeLabel: user.home_label, jurisdictionId: user.jurisdiction_id || null, covered: !!rules.covered, saved: !user.guest, invite: inviteCode(db, user) },
+      step: state.step, checklist: state.checklist, election: state.election, registration: state.regStatus,
       regCommit: user.reg_commit || null,
       plan,
       rules: {
