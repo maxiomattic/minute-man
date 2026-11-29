@@ -24,8 +24,8 @@ export class CvasDb extends DurableObject {
     const wa = env.CVAS_REGION === 'wa';
     this.ready = ctx.blockConcurrencyWhile(async () => {
       this.version = await env.ASSETS.fetch('https://assets/version.json').then((r) => r.ok ? r.json() : null).then((v) => v?.version || 'dev').catch(() => 'dev');
-      this.handle = createApp(this.db, { adminToken: env.CVAS_ADMIN_TOKEN, seed: wa ? seedWa : seed, media, version: this.version });
-      if (wa) return seedWa(this.db);
+      this.handle = createApp(this.db, { adminToken: env.CVAS_ADMIN_TOKEN, seed: wa ? (db) => seedWa(db, { preview: env.CVAS_PREVIEW === '1' }) : seed, media, version: this.version });
+      if (wa) return seedWa(this.db, { preview: env.CVAS_PREVIEW === '1' });
       const n = this.db.prepare('SELECT COUNT(*) n FROM users').get().n;
       // Always refresh reference data (jurisdictions, rules, sources); sample people only on an empty database.
       await seed(this.db, { force: !n });

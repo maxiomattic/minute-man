@@ -84,7 +84,7 @@ export function waData() {
 }
 
 /** Reference data only; safe to run on every start. */
-export async function seedWa(db) {
+export async function seedWa(db, { preview = false } = {}) {
   // The TX showcase's state row has no rules; make sure WA has its own before anything matches it.
   ingest(db, waData());
   await loadSources(db);
