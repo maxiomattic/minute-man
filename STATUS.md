@@ -75,6 +75,8 @@ Live: https://cvas.careride.workers.dev (Cloudflare Worker + Durable Object SQLi
 - [x] `POST /api/admin/ingest` also takes `recommendations` (source picks). `scripts/ingest-ballot.md` explains how to load the Feb 9, 2027 special
 - [x] v2 server: guest accounts, one-call Home, voter state machine (register → plan → vote → counted), reminders, your people with invite codes, device versions (`/api/admin/devices`)
 - [x] v2 web app (`web/`): whole flow checked at phone size (welcome, address, registration, 3-step plan, plan-saved sheet, ballot, people, settings); 2.0.78 live on both workers (Nov 28)
+- [x] Logo: a tricorn in 3/4 view (navy hat, brass lace, white cockade) on a buff tile replaces the militiaman bust (Dec 1). `public/icon.svg` `<g id="hat">` feeds `scripts/icons.sh` (favicon, PWA PNGs, maskable, apple-touch, Android launcher/adaptive/round, splash, iOS); web icons copied to `web/static`. Web and live-update bundle show it; the Android launcher icon needs a new APK
+- [ ] Rebuild and install the APK so the launcher icon and splash show the tricorn (`scripts/android.sh`, phone over ADB)
 - [ ] Decide: Feb 9 countdown for areas with nothing on that ballot (West Richland may have none)
 - [ ] Remove test devices `test-ota-1`/`test-ota-2` from prod device list (no delete route yet)
 - [ ] iOS: stamp version, build on a Mac
