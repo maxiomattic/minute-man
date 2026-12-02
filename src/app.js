@@ -8,6 +8,7 @@ import { deleteUserPosts, postRoutes, sqliteMedia } from './engine/feedposts.js'
 import { eligibility, jurisdictionChain, rulesFor } from './rules.js';
 import { v2Routes } from './v2.js';
 import { SESSION_DAYS, authRoutes, logMailer } from './auth.js';
+import { errorReporter } from './errors.js';
 
 class HttpError extends Error {
   constructor(status, msg, extra) {
@@ -58,8 +59,9 @@ const CORS = {
 
 // v2 (Washington) runs with passwords: false: no password sign-up or sign-in, and every signed-in route
 // except sign-out needs a verified email (see src/auth.js). v1 (the Texas showcase and its tests) keeps passwords.
-export function createApp(db, { adminToken, seed, geocode = censusGeocode, media = sqliteMedia(db), version = 'dev', passwords = true, mailer = logMailer, testCodes = false } = {}) {
+export function createApp(db, { adminToken, seed, geocode = censusGeocode, media = sqliteMedia(db), version = 'dev', passwords = true, mailer = logMailer, testCodes = false, notify = null, label = '' } = {}) {
   const routes = [];
+  const errors = errorReporter(db, { notify, label });
   const route = (method, pattern, handler, opts = {}) => {
     const keys = [];
     const re = new RegExp(
@@ -772,6 +774,7 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
   const emailReady = testCodes || !!mailer;
   authRoutes(route, { db, HttpError, bad, issueSession, geocode, matchJurisdiction, mailer, today, testCodes });
   v2Routes(route, { db, HttpError, bad, ballotFor, today, version, emailReady });
+  errors.routes(route, { HttpError, bad, userForToken });
 
   if (seed) {
     route('POST', '/api/admin/reseed', async () => {
@@ -786,6 +789,12 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
       status,
       headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...CORS },
     });
+
+  function userForToken(token) {
+    return token ? db.prepare(
+      `SELECT u.*, s.expires_at AS session_expires FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires_at > ?`,
+    ).get(token, new Date().toISOString()) : null;
+  }
 
   return async function handle(req) {
     const url = new URL(req.url);
@@ -811,9 +820,7 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
         if (!adminToken || token !== adminToken) throw new HttpError(401, 'admin token required');
       } else if (r.auth) {
         const now = Date.now();
-        user = token && db.prepare(
-          `SELECT u.*, s.expires_at AS session_expires FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires_at > ?`,
-        ).get(token, new Date(now).toISOString());
+        user = userForToken(token);
         if (!user) throw new HttpError(401, 'sign in required');
         // Sliding expiry: a session in use is pushed out to a year again (at most once a day).
         if (Date.parse(user.session_expires) < now + (SESSION_DAYS - 1) * 86400000)
@@ -827,6 +834,7 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
       if (e instanceof HttpError) return json(e.status, { error: e.message, ...e.extra });
       if (String(e.message).includes('constraint')) return json(400, { error: e.message });
       console.error(e);
+      await errors.server(e, req);
       return json(500, { error: 'server error' });
     }
   };
