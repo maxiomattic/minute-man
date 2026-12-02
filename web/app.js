@@ -248,14 +248,16 @@ const back = (href = '#/') => `<a class="back" href="${href}" aria-label="Back">
 
 function checklist(h) {
   const c = h.checklist;
+  let n = 0;
   const row = (k, label, sub) => {
     const s = c[k];
-    return `<li class="${s}"><span class="dot">${s === 'done' ? check : s === 'pending' ? '…' : ''}</span><span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span></li>`;
+    n += 1;
+    return `<li class="${s}"><span class="dot" ${s === 'pending' ? 'aria-label="In progress"' : ''}>${s === 'done' ? check : n}</span><span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span></li>`;
   };
   const p = h.plan;
   return `<ol class="checklist">
-    ${row('registered', 'Registered', c.registered === 'pending' ? "Sent. We'll help you check it went through." : '')}
-    ${row('plan', 'Have a plan', p ? `${p.how === 'in_person' ? 'In person' : SLOT[p.slot][0]}, ${fmt(p.day)}` : '')}
+    ${row('registered', 'Registered', c.registered === 'pending' ? "Sent. We'll help you confirm it." : '')}
+    ${row('plan', 'Made a plan', p ? `${p.how === 'in_person' ? 'In person' : SLOT[p.slot][0]}, ${fmt(p.day)}` : '')}
     ${row('voted', isInPerson(h) ? 'Voted' : 'Turned in my ballot', '')}
     ${row('counted', 'Ballot counted', '')}
   </ol>`;
@@ -265,7 +267,7 @@ function countdown(h) {
   const e = h.election;
   if (!e) return '';
   const n = between(h.today, e.date);
-  return `<div class="count"><span class="num">${n}</span><span>day${n === 1 ? '' : 's'} until the<br><b>${esc(e.name)}</b> · ${fmt(e.date)}</span></div>`;
+  return `<div class="count"><span class="num">${n}</span><span>day${n === 1 ? '' : 's'} until the<br><b>${esc(e.name)}</b><br>${fmt(e.date)}</span></div>`;
 }
 
 function proofLine(h) {
@@ -286,15 +288,16 @@ function stepCard(h) {
       if (ui.match) return `<section class="card step">
         <h2>Is this your home?</h2>
         <p class="big">${esc(titleCase(ui.match.matchedAddress || ui.match.homeLabel))}</p>
-        <button class="btn go" data-act="addr-yes">Yes, that's me</button>
+        <button class="btn go" data-act="addr-yes">Yes, that's my home</button>
         <button class="btn quiet" data-act="addr-no">No, fix it</button>
       </section>`;
       return `<section class="card step">
         <h2>Where do you live?</h2>
-        <p>Your address tells us your ballot and your nearest drop box. We don't keep your street address.</p>
+        <p>So we can show your ballot.</p>
         <form data-form="address">
           <label for="street">Street address</label>
-          <input id="street" name="street" autocomplete="street-address" placeholder="3100 Belmont Blvd" required value="${esc(ui.street || '')}">
+          <input id="street" name="street" autocomplete="street-address" placeholder="3100 Belmont Blvd" required value="${esc(ui.street || '')}" aria-describedby="street-hint">
+          <p class="hint" id="street-hint">We keep your district, not your street.</p>
           <label for="city">City</label>
           <input id="city" name="city" autocomplete="address-level2" placeholder="West Richland" required value="${esc(ui.city || '')}">
           <button class="btn go" type="submit">Next</button>
@@ -304,20 +307,19 @@ function stepCard(h) {
     }
     case 'reg-ask':
       return `<section class="card step">
-        <h2>Are you registered to vote at this address?</h2>
-        <p>Moved since you last voted? Then you need to update it.</p>
-        <button class="btn" data-ans='{"registration":"confirmed"}'>Yes, I'm sure</button>
-        <button class="btn" data-ans='{"registration":"unsure"}'>I'm not sure</button>
+        <h2>Are you registered at this address?</h2>
+        <button class="btn" data-ans='{"registration":"confirmed"}'>Yes</button>
+        <button class="btn" data-ans='{"registration":"unsure"}'>Not sure</button>
         <button class="btn" data-ans='{"registration":"not_registered"}'>No</button>
       </section>`;
     case 'reg-check':
       return `<section class="card step">
-        <h2>Let's check. It takes 1 minute.</h2>
-        <p>On VoteWA, type your <b>first and last name</b> and your <b>date of birth</b>.</p>
+        <h2>Let's check. It takes a minute.</h2>
         ${ext(r.lookupUrl, 'Check on VoteWA ↗', 'btn go')}
+        <p class="hint">You'll need your name and birth date.</p>
         <h3>What did it say?</h3>
-        <button class="btn" data-ans='{"registration":"confirmed"}'>I'm registered at this address</button>
-        <button class="btn" data-ans='{"registration":"not_registered"}'>Not found, or an old address</button>
+        <button class="btn" data-ans='{"registration":"confirmed"}'>I'm registered here</button>
+        <button class="btn" data-ans='{"registration":"not_registered"}'>Not found, or old address</button>
       </section>`;
     case 'reg-do': {
       const left = e?.regDeadline ? between(h.today, e.regDeadline) : null;
@@ -336,20 +338,19 @@ function stepCard(h) {
           [sat === addDays(h.today, 1) ? 'Saturday morning, 10 AM' : 'Saturday, 10 AM', t(sat, 10)],
         ].filter(([, v]) => !e?.regDeadline || v.slice(0, 10) <= e.regDeadline);
         return `<section class="card step">
-          <h2>When will you do it?</h2>
-          <p>Pick a time. We'll remind you right then.</p>
+          <h2>When should we remind you?</h2>
           ${opts.map(([l, v]) => `<button class="btn" data-commit="${v}">${l}</button>`).join('')}
         </section>`;
       }
       return `<section class="card step">
-        <h2>Register online. About ${reg.minutes || 5} minutes.</h2>
-        ${left != null ? `<p class="due ${left <= 7 ? 'soon' : ''}">Deadline: <b>${fmtLong(e.regDeadline)}</b> (${inDays(left)})</p>` : ''}
-        <p>Have one of these ready:</p>
-        <ul class="needs">${(reg.applyNeeds || []).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
+        <h2>Register online</h2>
+        <p class="due ${left != null && left <= 7 ? 'soon' : ''}">About ${reg.minutes || 5} minutes.${left != null ? ` Due <b>${fmt(e.regDeadline)}</b> (${inDays(left)}).` : ''}</p>
+        <ul class="needs" aria-label="Have one ready">${(reg.applyNeeds || []).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
         ${ext(r.registerUrl, 'Register on VoteWA ↗', 'btn go')}
+        <p class="hint">You need one of the IDs above.</p>
         <h3>Done?</h3>
         <button class="btn" data-ans='{"registration":"submitted"}'>Yes, I registered</button>
-        <button class="btn quiet" data-act="commit">Not yet. Remind me</button>
+        <button class="btn quiet" data-act="commit">Not yet, remind me</button>
         <details class="more"><summary>Other ways</summary>
         ${reg.futureVoterUrl ? `<p class="small">16 or 17? ${ext(reg.futureVoterUrl, 'Sign up as a Future Voter ↗', 'link')} and you'll be registered on your 18th birthday.</p>` : ''}
         ${h.rules.office ? `<p class="small">In person: ${esc(h.rules.office.name)}, ${esc(h.rules.office.address)}. ${esc(h.rules.office.hours)}. ${esc(h.rules.office.phone)}.</p>` : ''}
@@ -359,14 +360,14 @@ function stepCard(h) {
     case 'reg-in-person': {
       const o = h.rules.office;
       return `<section class="card step">
-        <h2>You can still register, in person</h2>
-        <p>The online deadline has passed, but you can register and vote in person until <b>8 PM on ${fmtLong(e.date)}</b>.</p>
-        ${o ? `<p class="big">${esc(o.name)}<br>${esc(o.address)}</p><p>${esc(o.hours)} · ${esc(o.phone)}</p>${ext(mapUrl(o.address), 'Directions ↗', 'btn go')}` : ''}
+        <h2>Register in person</h2>
+        <p>Online is closed. In person is open until <b>8 PM, ${fmtLong(e.date)}</b>.</p>
+        ${o ? `<p class="big">${esc(o.name)}<br>${esc(o.address)}</p><p>${esc(o.hours)}. ${esc(o.phone)}</p>${ext(mapUrl(o.address), 'Directions ↗', 'btn go')}` : ''}
         <button class="btn" data-ans='{"registration":"submitted"}'>I registered</button>
       </section>`;
     }
     case 'no-election':
-      return `<section class="card step"><h2>You're all set</h2><p>There's no election for you right now. We'll let you know when one is coming.</p></section>`;
+      return `<section class="card step"><h2>You're all set</h2><p>No election right now. We'll tell you when one is coming.</p></section>`;
     case 'plan': return planCard(h);
     case 'wait-ballot': {
       if (isInPerson(h)) return `<section class="card step">
@@ -401,8 +402,8 @@ function stepCard(h) {
         <a class="btn go" href="#/ballot">See who to vote for</a>
         <ol class="howto">
           <li>Fill in your ballot with a pen.</li>
-          <li><b>Sign the back of the envelope.</b> Use your usual signature.</li>
-          <li>${h.plan?.how === 'mail' && between(h.today, e.date) >= 7 ? 'Mail it. No stamp needed.' : 'Take it to a drop box by 8 PM on Election Day.'}</li>
+          <li><b>Sign the envelope.</b></li>
+          <li>${h.plan?.how === 'mail' && between(h.today, e.date) >= 7 ? 'Mail it. No stamp needed.' : 'Drop it off by 8 PM on Election Day.'}</li>
         </ol>
         <button class="btn" data-ans='{"voted":true}'>I turned in my ballot</button>
       </section>`;
@@ -410,16 +411,16 @@ function stepCard(h) {
       const days = h.plan?.votedAt ? between(h.plan.votedAt.slice(0, 10), h.today) : 3;
       return `<section class="card step done-card">
         <h2>You voted. Thank you!</h2>
-        <p>${days < 2 ? 'In a couple of days, check that your ballot was counted. We will remind you.' : 'Check that your ballot was counted. It takes 30 seconds.'}</p>
+        <p>${days < 2 ? "In a couple of days, check it was counted. We'll remind you." : 'Check it was counted. It takes 30 seconds.'}</p>
         ${ext(h.rules.voting?.trackUrl || r.lookupUrl, 'Check on VoteWA ↗', days < 2 ? 'btn' : 'btn go')}
-        <button class="btn" data-ans='{"counted":true}'>It says my ballot was received</button>
-        ${isInPerson(h) ? '' : `<p class="small">If it says there's a problem with your signature, the county mails you a form to fix it. Do it right away.</p>`}
+        <button class="btn" data-ans='{"counted":true}'>It says received</button>
+        ${isInPerson(h) ? '' : `<p class="small">Signature problem? Send back the county's form right away.</p>`}
       </section>`;
     }
     case 'done':
       return `<section class="card step done-card">
         <h2>Your vote is in. ${check}</h2>
-        <p>Now help the people you care about do the same.</p>
+        <p>Now help your people do the same.</p>
         <a class="btn go" href="#/people">Your people</a>
       </section>`;
     default: return '';
@@ -553,42 +554,45 @@ function planCard(h) {
 function welcome() {
   const inviter = S.ui.inviter;
   return `<main class="welcome">
-    ${logo}
-    <h1>Make sure your vote counts.</h1>
-    <ul class="promise">
-      <li>${check} Make sure you're registered</li>
-      <li>${check} Remind you when it's time</li>
-      <li>${check} Tell you who to vote for</li>
-    </ul>
+    <section class="hero">
+      ${logo}
+      <h1>Make sure your vote counts.</h1>
+      <p>We check you're registered, remind you, and show you who to vote for.</p>
+    </section>
+    <section class="start">
     ${inviter ? `<p class="invited">${esc(inviter)} invited you.</p>` : ''}
     <button class="btn go" data-act="start">Get started</button>
-    <p class="small">No account needed. Free. Not run by any party or campaign.</p>
+    <p class="small">Free. Not run by any party or campaign.</p>
     <button class="link" data-act="signin">I already have an account</button>
-    ${S.ui.signin ? `<form data-form="signin" class="card">
+    ${S.ui.signin ? `<form data-form="signin">
       <label for="se">Email</label><input id="se" name="email" type="email" autocomplete="email" required>
       <label for="sp">Password</label><input id="sp" name="password" type="password" autocomplete="current-password" required>
       <button class="btn go" type="submit">Sign in</button></form>` : ''}
     ${S.ui.err ? `<p class="err">${esc(S.ui.err)}</p>` : ''}
+    </section>
   </main>`;
 }
 
+// Setup (address, registration, the first plan) is one question per screen: no settings, no extras.
+const inSetup = (h) => ['address', 'reg-ask', 'reg-check', 'reg-do', 'reg-in-person'].includes(h.step) || (h.step === 'plan' && !h.plan);
+// A real gear (the old sun-like one read as a light/dark switch).
+const gear = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.2" fill="none" stroke="currentColor" stroke-width="3.6" stroke-dasharray="2.83 2.83"/><circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>';
+
 function homeScreen(h) {
-  const name = firstName(h.me.name);
-  const setup = ['address', 'reg-ask', 'reg-check', 'reg-do', 'reg-in-person'].includes(h.step) || (h.step === 'plan' && !h.plan);
+  const setup = inSetup(h);
   const notCovered = h.me.jurisdictionId && !h.me.covered;
-  return `<header class="top">${logo}<span class="name">Minute Man</span><a class="gear" href="#/settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></a></header>
-  <main>
-    ${name && !setup ? `<p class="hi">Hi ${esc(name)}</p>` : ''}
-    ${h.step !== 'address' ? countdown(h) : ''}
-    ${notCovered ? `<p class="note">Minute Man has the full ballot for Benton County so far. You still get deadlines and reminders.</p>` : ''}
+  return `<header class="top">${logo}<span class="name">Minute Man</span>${setup ? '' : `<a class="gear" href="#/settings">${gear}<span>Settings</span></a>`}</header>
+  <main class="${setup ? 'setup' : 'home'}">
+    ${setup ? '' : countdown(h)}
+    ${notCovered && !setup ? `<p class="note">Full ballots are for Benton County so far. You still get deadlines and reminders.</p>` : ''}
     ${stepCard(h)}
-    ${h.step !== 'address' ? `
+    ${setup ? '' : `
       ${checklist(h)}
-      ${proofLine(h)}
-      <nav class="tiles">
-        <a class="tile" href="#/ballot"><b>Who to vote for</b><small>${h.ballot.ready ? `${h.ballot.contests.length} races and measures` : 'Coming with your ballot'}</small></a>
-        <a class="tile" href="#/people"><b>Your people</b><small>${h.people.length ? `${h.people.filter((p) => p.voted).length} of ${h.people.length} voted` : 'Family and friends'}</small></a>
-      </nav>` : ''}
+      <ul class="goto">
+        <li><a href="#/ballot"><span><b>Who to vote for</b><small>${h.ballot.ready ? `${h.ballot.contests.length} races and measures` : 'Coming with your ballot'}</small></span></a></li>
+        <li><a href="#/people"><span><b>Your people</b><small>${h.people.length ? `${h.people.filter((p) => p.voted).length} of ${h.people.length} voted` : 'Family and friends'}</small></span></a></li>
+      </ul>
+      ${proofLine(h)}`}
     ${S.outbox.length ? '<p class="small sync">Waiting for a connection to sync.</p>' : ''}
   </main>`;
 }
@@ -605,17 +609,17 @@ function ballotScreen(h, id) {
       ${c.voteFor > 1 ? `<p class="small">Vote for up to ${c.voteFor}.</p>` : ''}
       <ul class="choices">${c.choices.map((x) => `<li class="${c.pick.includes(x.id) ? 'pick' : ''}">${c.pick.includes(x.id) ? check : '<span class="o"></span>'}<span><b>${esc(x.label)}</b>${x.party ? `<small>${esc(x.party)}</small>` : ''}</span></li>`).join('')}</ul>
       ${c.pick.length ? `<div class="why"><b>Why</b><p>${esc(c.why || 'Minute Man fills in a pick where no one we follow made one.')}</p>
-        <p class="small">Pick from ${c.source?.url ? ext(c.source.url, esc(c.source.name) + ' ↗', 'link') : esc(c.source?.name || 'Minute Man')}</p></div>` : '<p class="note">No pick for this one. Vote your conscience.</p>'}
+        <p class="small">From ${c.source?.url ? ext(c.source.url, esc(c.source.name) + ' ↗', 'link') : esc(c.source?.name || 'Minute Man')}</p></div>` : '<p class="note">No pick here. Vote your conscience.</p>'}
     </main>`;
   }
   return `<header class="bar">${back()}<span>Who to vote for</span></header><main>
-    ${!b.ready ? `<section class="card"><h2>Your ballot isn't out yet</h2><p>${e?.ballotsOut ? `Ballots go out ${fmtLong(e.ballotsOut)}. Your picks will be here by then.` : 'Your picks will be here when your ballot is.'}</p></section>` : `
-    <p class="small">Fill in your ballot to match. Tap a race to see why.</p>
+    ${!b.ready ? `<section class="card"><h2>Not out yet</h2><p>${e?.ballotsOut ? `Picks will be here by ${fmtLong(e.ballotsOut)}, when ballots go out.` : 'Picks will be here when your ballot is.'}</p></section>` : `
+    <p class="small">Tap a race to see why.</p>
     <ul class="ballot">${b.contests.map((c) => {
       const picks = c.choices.filter((x) => c.pick.includes(x.id));
       return `<li><a href="#/ballot/${encodeURIComponent(c.id)}"><small>${esc(c.title)}</small><b>${picks.length ? picks.map((x) => esc(x.label)).join(', ') : '<i>No pick</i>'}</b></a></li>`;
     }).join('')}</ul>
-    <p class="small">Picks follow the Benton County Republican Party's endorsements. Where they didn't endorse, Minute Man fills one in and says so. You vote at home in Washington, so keep this open while you fill in your ballot.</p>`}
+    <p class="small">Picks follow the Benton County Republican Party. Where they didn't endorse, Minute Man fills one in and says so.</p>`}
   </main>`;
 }
 
@@ -624,19 +628,19 @@ function peopleScreen(h) {
   const link = `${WEB}/#/join/${me.invite}`;
   const dot = (ok, label) => `<span class="pill ${ok ? 'ok' : ''}">${ok ? check : ''}${label}</span>`;
   return `<header class="bar">${back()}<span>Your people</span></header><main>
-    <p>Get your family and friends to vote. You'll see whether they're registered, have a plan and voted. Never how anyone votes.</p>
+    <p class="sub">Who's registered, has a plan and voted. Never how.</p>
     ${h.people.length ? `<ul class="people">${h.people.map((p) => `<li>
       <b>${esc(p.name)}</b>
       <span class="pills">${dot(p.registered, 'Registered')}${dot(p.plan, 'Plan')}${dot(p.voted, 'Voted')}</span>
       ${!p.voted ? `<button class="btn small-btn" data-nudge="${p.id}">Send a reminder</button>` : ''}
     </li>`).join('')}</ul>` : ''}
-    ${!me.name ? `<form data-form="name" class="card"><label for="nm">First, your name (so they know it's you)</label><input id="nm" name="name" autocomplete="given-name" required><button class="btn go" type="submit">Save</button></form>` : `
+    ${!me.name ? `<form data-form="name" class="card"><label for="nm">Your name, so they know it's you</label><input id="nm" name="name" autocomplete="given-name" required><button class="btn go" type="submit">Save</button></form>` : `
     <button class="btn go" data-act="invite">Invite someone</button>`}
-    <details class="card"><summary>Have an invite code?</summary>
+    <details class="card"><summary>Have a code?</summary>
       <form data-form="join"><label for="code">Their code</label><input id="code" name="code" autocapitalize="characters" required><button class="btn" type="submit">Add them</button></form>
       <p class="small">Your code: <b class="code">${esc(me.invite)}</b></p>
     </details>
-    <p class="small">Your invite link: ${esc(link)}</p>
+    <p class="small">Your link: ${esc(link)}</p>
   </main>`;
 }
 
@@ -650,17 +654,18 @@ function settingsScreen(h) {
     ${isNative ? `<section class="card"><b>Reminders</b><p id="remstate">Checking…</p><button class="btn" data-act="reminders">Turn on reminders</button></section>` : ''}
     <section class="card">
       <b>Keep your account</b>
-      ${h.me.saved ? '<p>Saved with your email. Sign in with it on a new phone.</p>' : `<p>Add an email and password so you can sign in on a new phone.</p>
+      ${h.me.saved ? '<p>Saved. Sign in with your email on a new phone.</p>' : `
       <form data-form="save"><label for="ae">Email</label><input id="ae" name="email" type="email" autocomplete="email" required>
       <label for="ap">Password</label><input id="ap" name="password" type="password" minlength="8" autocomplete="new-password" required>
-      <button class="btn" type="submit">Save my account</button></form>`}
+      <button class="btn" type="submit">Save my account</button>
+      <p class="hint">So you can sign in on a new phone.</p></form>`}
       ${ui.err ? `<p class="err">${esc(ui.err)}</p>` : ''}
       ${h.me.saved ? '<button class="btn quiet" data-act="signout">Sign out</button>' : ''}
     </section>
     <section class="card about"><b>About</b>
       <p>Minute Man ${esc(VERSION)}${COMMIT ? ` (${esc(COMMIT)})` : ''}</p>
       <p class="small" id="bundle">${BUILT_AT ? `Built ${esc(new Date(BUILT_AT).toLocaleString())}` : ''}</p>
-      <p class="small">Server ${esc(h.version || '?')}. Free, open-source software. Not run by or affiliated with any party, campaign or candidate. Your vote is secret: Minute Man never knows how you vote.</p>
+      <p class="small">Server ${esc(h.version || '?')}. Free and open source. Not affiliated with any party, campaign or candidate. Minute Man never knows how you vote.</p>
     </section>
   </main>`;
 }
@@ -695,10 +700,10 @@ function render() {
     if (plan && !S.ui.plan) S.ui.plan = {};
     root.innerHTML = r.name === 'ballot' ? ballotScreen(h, r.arg)
       : r.name === 'people' ? peopleScreen(h)
-      : r.name === 'settings' ? settingsScreen(h)
-      : plan ? `<header class="bar">${back()}<span>Your plan</span></header><main>${planCard(h)}</main>`
+      : r.name === 'settings' && !inSetup(h) ? settingsScreen(h)
+      : plan ? `<header class="bar">${back()}<span>Your plan</span></header><main class="setup">${planCard(h)}</main>`
       : homeScreen(h);
-    if (r.name === 'settings') aboutDetails();
+    if (r.name === 'settings' && !inSetup(h)) aboutDetails();
   }
   if (key !== lastRoute) { window.scrollTo(0, 0); lastRoute = key; } else window.scrollTo(0, scroll);
 }
