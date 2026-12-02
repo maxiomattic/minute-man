@@ -147,7 +147,9 @@ input + .hint { margin-top: var(--s2); }
 .needs li, .howto li { margin: var(--s2) 0; }
 .plan { border-left: 3px solid var(--line); padding: 0 0 0 var(--s3); margin: 0 0 var(--s3); }
 .plan b { font-size: 16px; font-weight: 600; color: var(--muted); }
-.plan p { margin: 0; font-size: 20px; font-weight: 600; }
+.plan p { margin: var(--s1) 0 0; font-size: 18px; line-height: 1.4; }
+.plan p:first-of-type { font: 700 22px/1.25 var(--serif); margin-top: 2px; }
+.plan p.small { font-size: 15px; }
 .proof { font-size: 17px; color: var(--muted); margin: 0; }
 .sync { text-align: center; margin-top: var(--s4); }
 
