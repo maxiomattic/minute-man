@@ -1,15 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-<!-- Minute Man mark: a tricorn in 3/4 view. Colors: tile buff #e8d6a8, hat navy #1c2b52,
-     inside of the brim #0f1830, crown #263a72, lace brass #c8962f, cockade #f6f1e4.
-     scripts/icons.sh builds every app icon from <g id="hat">. -->
+<!-- Minute Man mark: a minuteman in profile under a bicorn with upturned points.
+     Colors: tile buff #e8d6a8, figure navy #1c2b52, hat #111b36, lace brass #c8962f, cockade and cravat #f6f1e4.
+     scripts/icons.sh builds every app icon from <g id="mark">. -->
 <rect width="64" height="64" rx="14" fill="#e8d6a8"/>
-<g id="hat">
-<path fill="#0f1830" d="M5 22C18 22 32 18 42 10C45 23 51 34 58 44C38 44 16 36 5 22Z"/>
-<path fill="none" stroke="#c8962f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 22C18 22 32 18 42 10C45 23 51 34 58 44"/>
-<path fill="#263a72" d="M15 39C14 25 20 15 30.5 15C41 15 46 25 45.5 41Z"/>
-<path fill="#1c2b52" d="M5 22C16 36 38 44 58 44C42 57 16 51 5 22Z"/>
-<path fill="none" stroke="#c8962f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 22C16 36 38 44 58 44"/>
-<circle cx="44" cy="49" r="4.3" fill="#f6f1e4"/>
-<circle cx="44" cy="49" r="1.7" fill="#c8962f"/>
+<g id="mark">
+<path fill="#1c2b52" d="M44 25C40 21 24 21 19 26C15 31 14 38 17 42C18 44 19 46 20 49C14 50 10 53 9 59C22 61 42 61 55 59C54 53 49 50 43 49.5C42 48 41.5 47 41.5 46C43.5 46.2 45.3 45.3 45.2 43.6C45 43.1 44.7 42.8 44.7 42.5C45.3 42.2 45.7 41.8 45.4 41.2C45 41 44.8 40.8 45 40.5C45.5 40.3 45.8 39.9 45.6 39.4C47 39.2 48.6 38.8 49 38.2C47.6 35.7 46.3 33.6 45.7 31.6C46.1 30.5 45.9 29.5 45.2 28.5Z"/>
+<path fill="#1c2b52" d="M17.5 41C15 43.5 13.5 47 13 51L15.5 51.5C16 48 17.5 45.5 19 44Z"/>
+<path fill="#c8962f" d="M15.6 41.4l3.6 1.6-1.2 2.6-3.6-1.6z"/>
+<path fill="#f6f1e4" d="M41.7 46.6C40.8 48.6 40.9 50.4 42.4 52C44 50.9 45.6 50.1 47.2 49.8C45.1 49.2 43.1 48.1 41.7 46.6Z"/>
+<path fill="none" stroke="#c8962f" stroke-width="1.5" stroke-linecap="round" d="M42.2 52.2C41 54.4 39.4 56.4 37.4 58.2"/>
+<path fill="#111b36" stroke="#e8d6a8" stroke-width="3" stroke-linejoin="round" paint-order="stroke" d="M5 6C8 14 14 18 20 16C23 10 27 7 32 7C37 7 41 10 44 16C50 18 56 14 59 6C57 22 46 29.5 32 29.5C18 29.5 7 22 5 6Z"/>
+<path fill="none" stroke="#c8962f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M5 6C8 14 14 18 20 16C23 10 27 7 32 7C37 7 41 10 44 16C50 18 56 14 59 6"/>
+<circle cx="38" cy="18" r="3.4" fill="#f6f1e4"/>
+<circle cx="38" cy="18" r="1.3" fill="#c8962f"/>
 </g>
 </svg>
