@@ -6,30 +6,30 @@ if ! command -v rsvg-convert >/dev/null || ! command -v magick >/dev/null; then
   exec nix shell nixpkgs#librsvg nixpkgs#imagemagick -c "$0" "$@"
 fi
 cd "$(dirname "$0")/.."
-BG='#1a2848'
+BG='#e8d6a8'   # tile and launcher background (buff)
+NAVY='#1a2848' # splash screen background
+LACE='#c8962f'
 RES=android/app/src/main/res
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
-# The minuteman glyph (no tile), from public/icon.svg, plus a brass strip that runs the
-# coat off the bottom edge wherever the shape is masked (adaptive, round, splash).
-glyph=$(sed -nE 's#.*(<g id="minuteman">.*</g>).*#\1#p' public/icon.svg)
-coat='<path fill="#c8962f" d="M9.5 62H54.5C60 70 66 80 72 112H-8C-2 80 4 70 9.5 62Z"/>'
-# Badge: navy disc centered on (32,35), r 38, glyph and coat clipped to it.
+# The hat glyph (no tile), from public/icon.svg. Its corners sit within r 30 of (32,32).
+glyph=$(tr -d '\n' < public/icon.svg | sed -nE 's#.*(<g id="hat">.*</g>).*#\1#p')
+[[ -n "$glyph" ]] || { echo 'no <g id="hat"> in public/icon.svg' >&2; exit 1; }
+# Badge: buff disc centered on (32,32), r 37, with the hat.
 disc() { # extra-svg
-  printf '<defs><clipPath id="d"><circle cx="32" cy="35" r="38"/></clipPath></defs><circle cx="32" cy="35" r="38" fill="%s"/><g clip-path="url(#d)">%s%s</g>%s' "$BG" "$coat" "$glyph" "${1:-}"
+  printf '<circle cx="32" cy="32" r="37" fill="%s"/>%s%s' "$BG" "$glyph" "${1:-}"
 }
-# Adaptive foreground: 108dp canvas = 108 units, centered on (32,33). The hat stays in the
-# 66dp safe circle and the bayonet inside the 72dp visible circle; the coat runs off the edge.
-printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-22 -21 108 108">%s%s</svg>' "$coat" "$glyph" > "$TMP/fg.svg"
+# Adaptive foreground: 108dp canvas = 108 units centered on (32,32); the hat fits the 66dp safe circle.
+printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-22 -22 108 108">%s</svg>' "$glyph" > "$TMP/fg.svg"
 # Full-bleed square (iOS icon, no alpha / no rounded corners; iOS masks it).
-printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="%s"/>%s%s</svg>' "$BG" "$coat" "$glyph" > "$TMP/square.svg"
+printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 72 72"><rect x="-4" y="-4" width="72" height="72" fill="%s"/>%s</svg>' "$BG" "$glyph" > "$TMP/square.svg"
 # Round legacy icon.
-printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -3 76 76">%s</svg>' "$(disc)" > "$TMP/round.svg"
+printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 76 76">%s</svg>' "$(disc)" > "$TMP/round.svg"
 # Splash: the badge with a brass ring, small in frame.
-printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-88 -85 240 240">%s</svg>' \
-  "$(disc '<circle cx="32" cy="35" r="38" fill="none" stroke="#c8962f" stroke-width="2.5"/>')" > "$TMP/splash.svg"
-# Web maskable icon: full-bleed navy, figure inside the 80% safe circle.
-printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -13 96 96"><rect x="-16" y="-13" width="96" height="96" fill="%s"/>%s%s</svg>\n' "$BG" "$coat" "$glyph" > public/icon-maskable.svg
+printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-88 -88 240 240">%s</svg>' \
+  "$(disc "<circle cx=\"32\" cy=\"32\" r=\"37\" fill=\"none\" stroke=\"$LACE\" stroke-width=\"2.5\"/>")" > "$TMP/splash.svg"
+# Web maskable icon: full-bleed buff, hat inside the 80% safe circle.
+printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 96 96"><rect x="-16" y="-16" width="96" height="96" fill="%s"/>%s</svg>\n' "$BG" "$glyph" > public/icon-maskable.svg
 [[ -n "${ICON_PREVIEW:-}" ]] && { cp "$TMP"/*.svg "$ICON_PREVIEW"/; exit 0; }
 
 for d in mdpi:1 hdpi:1.5 xhdpi:2 xxhdpi:3 xxxhdpi:4; do
@@ -46,12 +46,12 @@ cat > "$RES/values/ic_launcher_background.xml" <<XML
 </resources>
 XML
 
-# Splash images: keep each existing file's size, navy background, centered glyph.
+# Splash images: keep each existing file's size, navy background, centered badge.
 rsvg-convert -w 1024 -h 1024 "$TMP/splash.svg" -o "$TMP/splash.png"
 splash() { # file
   local size; size=$(magick identify -format '%wx%h' "$1")
   local short; short=$(magick identify -format '%[fx:min(w,h)]' "$1")
-  magick -size "$size" "xc:$BG" \( "$TMP/splash.png" -resize "${short}x${short}" \) -gravity center -composite "$1"
+  magick -size "$size" "xc:$NAVY" \( "$TMP/splash.png" -resize "${short}x${short}" \) -gravity center -composite "$1"
 }
 for f in "$RES"/drawable*/splash.png ios/App/App/Assets.xcassets/Splash.imageset/*.png; do splash "$f"; done
 
