@@ -53,7 +53,7 @@ async function checkPw(pw, stored) {
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-  'access-control-allow-headers': 'authorization, content-type',
+  'access-control-allow-headers': 'authorization, content-type, idempotency-key',
   'access-control-max-age': '86400',
 };
 
@@ -790,6 +790,32 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
       headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...CORS },
     });
 
+  // Idempotency: a write sent with an Idempotency-Key header is applied once. A retry with the same key
+  // (the app's outbox retries after timeouts, when the first try may have landed) gets the stored answer
+  // back instead of running again. Keys last a week. 5xx answers aren't stored, so those can be retried.
+  for (const m of [`CREATE TABLE IF NOT EXISTS idempotency (
+    key TEXT NOT NULL, user_id INTEGER NOT NULL, status INTEGER, body TEXT, at TEXT NOT NULL,
+    PRIMARY KEY (key, user_id))`]) try { db.exec(m); } catch { /* exists */ }
+  let idemWrites = 0;
+  const idem = {
+    begin(key, uid) {
+      if (++idemWrites % 200 === 1) db.prepare('DELETE FROM idempotency WHERE at < ?').run(new Date(Date.now() - 7 * 86400000).toISOString());
+      const prev = db.prepare('SELECT status, body FROM idempotency WHERE key=? AND user_id=?').get(key, uid);
+      if (prev?.status) return new Response(prev.body, {
+        status: prev.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'idempotent-replay': 'true', ...CORS },
+      });
+      if (prev) throw new HttpError(409, 'Still saving. Try again in a moment.');
+      db.prepare('INSERT INTO idempotency (key, user_id, at) VALUES (?,?,?)').run(key, uid, new Date().toISOString());
+      return null;
+    },
+    async end(key, uid, res) {
+      if (res.status >= 500 || res.status === 401) return db.prepare('DELETE FROM idempotency WHERE key=? AND user_id=?').run(key, uid);
+      const text = await res.clone().text();
+      if (text.length > 500000) return db.prepare('DELETE FROM idempotency WHERE key=? AND user_id=?').run(key, uid);
+      db.prepare('UPDATE idempotency SET status=?, body=? WHERE key=? AND user_id=?').run(res.status, text, key, uid);
+    },
+  };
+
   function userForToken(token) {
     return token ? db.prepare(
       `SELECT u.*, s.expires_at AS session_expires FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires_at > ?`,
@@ -828,16 +854,36 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
         if (!passwords && emailReady && !user.email_verified && !r.unverifiedOk) throw new HttpError(403, 'Confirm your email to keep going.', { verify: true });
       }
       const ip = req.headers.get('cf-connecting-ip') || (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'local';
-      const out = await r.handler({ req, user, token, params, body, ip, query: url.searchParams });
-      return out instanceof Response ? out : json(200, out); // images come back as a Response
+      const args = { req, user, token, params, body, ip, query: url.searchParams };
+      const key = req.method !== 'GET' && String(req.headers.get('idempotency-key') || '').slice(0, 100);
+      if (!key) return await run(r, args);
+      const uid = user?.id ?? 0;
+      const replay = idem.begin(key, uid);
+      if (replay) return replay;
+      const res = await run(r, args);
+      await idem.end(key, uid, res);
+      return res;
     } catch (e) {
-      if (e instanceof HttpError) return json(e.status, { error: e.message, ...e.extra });
-      if (String(e.message).includes('constraint')) return json(400, { error: e.message });
-      console.error(e);
-      await errors.server(e, req);
-      return json(500, { error: 'server error' });
+      return fail(e, req);
     }
   };
+
+  async function run(r, args) {
+    try {
+      const out = await r.handler(args);
+      return out instanceof Response ? out : json(200, out); // images come back as a Response
+    } catch (e) {
+      return fail(e, args.req);
+    }
+  }
+
+  async function fail(e, req) {
+    if (e instanceof HttpError) return json(e.status, { error: e.message, ...e.extra });
+    if (String(e.message).includes('constraint')) return json(400, { error: e.message });
+    console.error(e);
+    await errors.server(e, req);
+    return json(500, { error: 'server error' });
+  }
 }
 
 /** Load jurisdictions, polling places, elections, contests, choices. Idempotent upsert. */
