@@ -52,10 +52,12 @@ Live (v2): https://minute-man.careride.workers.dev, preview (Nov 3, 2026 ballot,
 
 ```
 npm start                    # local dev server, http://127.0.0.1:8787, demo data seeded on first run
-npm test                     # tests
+npm test                     # unit and API tests (node:test)
+scripts/e2e.sh               # end-to-end tests: Playwright, Chromium at phone size (390x844)
 npm run build                # web/ -> www/ (one inlined index.html, sw.js, version.json, ota/<version>.zip)
-scripts/release.sh           # build and deploy production; prints the live version
-scripts/release.sh --preview # build and deploy the preview worker
+scripts/release.sh           # test, build and deploy production; prints the live version
+scripts/release.sh --preview # test, build and deploy the preview worker
+scripts/release.sh --branch  # deploy this git branch to its own URL (see below)
 scripts/android.sh           # build the Android app from www/, install it on the connected phone and launch it
 ```
 
@@ -63,7 +65,32 @@ Versions are `2.0.<commit count>`, so commit before releasing. The admin token f
 
 See `MOBILE.md` for Android and iOS details.
 
-Environment variables: `PORT`, `HOST`, `CVAS_DB` (SQLite path, default `data/cvas.db`), `CVAS_ADMIN_TOKEN` (turns on the election-data ingestion endpoints), `CVAS_SEED=1` (re-seed), `CVAS_ZONE` (calendar zone, default America/Chicago), `CVAS_DEMO_DATE` (default `2026-10-01`; set it empty to run on the real date). The Worker sets the same two in `wrangler.jsonc`.
+### Trying a change before it ships
+
+`scripts/release.sh --branch` deploys the current git branch as a Cloudflare Worker Preview at `https://<branch>-minute-man.careride.workers.dev` (`--branch NAME` picks another name). Each preview has its own database, so trying things there never touches production. It runs with the preview worker's data and clock (Nov 3, 2026 ballot, Oct 20, 2026) and shows the details of server errors. The admin token works there too (it's in the previews' base config). Previews stay until deleted: `scripts/release.sh --branch-delete [NAME]`. A secret changed on a preview applies from its next deploy.
+
+### Tests
+
+- `npm test`: server and rules tests, including error reporting (`test/errors.test.js`) and retried writes (`test/idempotency.test.js`).
+- `scripts/e2e.sh`: Playwright against a local server (`e2e/server.sh`: fresh build, fresh database, Benton County data, fixed addresses instead of the Census geocoder, sign-in codes shown on screen, clock pinned to Jan 25, 2027). Specs are `e2e/*.spec.js`; `e2e/net.js` has the offline, slow-3G and flaky-network helpers. Reference screenshots live in `e2e/__screenshots__/`; accept intended changes with `scripts/e2e.sh --update-snapshots`. On NixOS the browsers come from `nixpkgs#playwright-driver.browsers`, which must be the same version as `@playwright/test` in package.json (pinned exactly). A failed run leaves a trace in `test-results/` (`npx playwright show-trace <zip>`).
+- Production and preview releases run both first and stop if either fails (`SKIP_TESTS=1` skips them in an emergency).
+- GitHub Actions (`.github/workflows/ci.yml`) runs both on every push to master and every pull request. `iOS build` (`ios.yml`) is run by hand from the Actions tab: it builds an unsigned simulator app on a Mac runner to prove the iOS project compiles.
+
+### Errors
+
+The app reports its own errors (uncaught errors, rejected promises, failed API calls), batched and queued while offline, to `POST /api/v2/errors`; the server records its exceptions too. Errors are grouped by kind, message and code location, so one bug is one row with a count. A new kind of error sends a phone alert through Simplepush (5 an hour at most), when the Worker has the `SIMPLEPUSH_TOKEN` secret (production only). With the admin token:
+
+```
+GET    /api/admin/errors              # newest first; ?source=client|server
+GET    /api/admin/errors/<fp>         # one error's latest events (stack, version, device)
+DELETE /api/admin/errors/<fp>         # mark it fixed; it alerts again if it comes back
+```
+
+### Retried writes
+
+Writes the app sends carry an `Idempotency-Key` header. The server applies each key once and gives a retry the stored answer, so a write that reached the server but whose answer was lost on a bad connection is never applied twice (`src/app.js`, table `idempotency`, kept a week).
+
+Environment variables: `PORT`, `HOST`, `CVAS_FAKE_GEOCODE=1` (fixed test addresses, no Census calls), `CVAS_TEST_CODES=1` (sign-in codes shown on screen), `CVAS_DEBUG=1` (500s include the error), `CVAS_DB` (SQLite path, default `data/cvas.db`), `CVAS_ADMIN_TOKEN` (turns on the election-data ingestion endpoints), `CVAS_SEED=1` (re-seed), `CVAS_ZONE` (calendar zone, default America/Chicago), `CVAS_DEMO_DATE` (default `2026-10-01`; set it empty to run on the real date). The Worker sets the same two in `wrangler.jsonc`.
 
 ### Showcase: Waxahachie, Texas, on Oct 1, 2026
 

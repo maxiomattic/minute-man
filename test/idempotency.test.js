@@ -13,10 +13,11 @@ before(async () => {
   configureClock({ zone: 'America/Los_Angeles', demoDate: '2027-01-25' }); // ballots are out
   db = await openNodeDb(':memory:');
   await seedWa(db);
-  handle = createApp(db, { adminToken: 'adm', geocode: async (a) => GEO[a] || null, version: '2.0.1' });
+  // No mailer: the guest start (the live worker until it can send email). Its start isn't idempotent by nature.
+  handle = createApp(db, { adminToken: 'adm', geocode: async (a) => GEO[a] || null, version: '2.0.1', passwords: false, mailer: null });
 });
-async function req(path, { method = 'GET', body, token, key } = {}) {
-  const r = await handle(new Request('http://t/api' + path, {
+async function req(path, { method = 'GET', body, token, key, app = handle } = {}) {
+  const r = await app(new Request('http://t/api' + path, {
     method,
     headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...(key ? { 'idempotency-key': key } : {}) },
     body: body ? JSON.stringify(body) : undefined,
@@ -108,4 +109,20 @@ test('without a key, writes behave as before', async () => {
 test('CORS lets the phone app send the header', async () => {
   const r = await handle(new Request('http://t/api/v2/answer', { method: 'OPTIONS' }));
   assert.match(r.headers.get('access-control-allow-headers'), /idempotency-key/);
+});
+
+test('a lost reply to the sign-in code: the retry signs in instead of "code expired"', async () => {
+  const mail = [];
+  const db2 = await openNodeDb(':memory:');
+  await seedWa(db2);
+  const app = createApp(db2, { version: '2.0.1', passwords: false, mailer: async (m) => mail.push(m) });
+  await req('/v2/code', { app, method: 'POST', body: { email: 'lost@example.org' } });
+  const code = mail.at(-1).subject.slice(0, 6);
+  const first = await req('/v2/verify', { app, method: 'POST', key: 'verify-1', body: { email: 'lost@example.org', code } });
+  const retry = await req('/v2/verify', { app, method: 'POST', key: 'verify-1', body: { email: 'lost@example.org', code } });
+  assert.equal(retry.status, 200);
+  assert.equal(retry.body.token, first.body.token);
+  // Without the key, the used code is gone.
+  const bare = await req('/v2/verify', { app, method: 'POST', body: { email: 'lost@example.org', code } });
+  assert.equal(bare.status, 400);
 });
