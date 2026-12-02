@@ -16,7 +16,8 @@ Everything else waits until those three are rock solid.
 ## Rules for every screen
 
 - **Dead simple.** One question or one button per screen. Big text, plain words, no jargon, no settings to find.
-- **No sign-up wall.** You get value before you give anything. Your account is made silently on first open; saving it with an email is optional.
+- **Value first, then a verified email.** Before any account exists you see what matters: your address finds your next election, the days left and your registration deadline. Then an email and a 6-digit code (no password) make the account, and only then is anything saved. Nobody gets into an account without the code from its email.
+- **Stay signed in.** A phone that signed in stays signed in: sessions last a year and renew as they're used. You're asked for a new code only on a new device, after signing out, or if the session was ended from another device.
 - **Zero friction to register.** We send them straight to the right state page, say exactly what to have ready, ask what happened when they come back, and keep asking (kindly) until it's done.
 - **Persuasion for democracy.** Use what's known to work, and keep it true:
   - **A voting plan:** when, where and how. Voting-plan calls raised turnout by about 4 points in Nickerson & Rogers (2010).
@@ -41,7 +42,7 @@ Everything else waits until those three are rock solid.
 
 ## Flow
 
-1. **Start:** "Make sure your vote counts." → address → confirm the match. That sets the districts.
+1. **Start:** "Make sure your vote counts." → address → confirm the match → your next election (days left, registration deadline) → email → code. The account is made here, with the districts from the address. "I already have an account" is email → code.
 2. **Registered?** Yes / Not sure / No.
    - Not sure → VoteWA lookup (name + birth date) → "What did it say?"
    - No → VoteWA online registration (WA driver's license, ID or last 4 of SSN) → "Did you finish?" If not, "When will you?" and a reminder at that time.

@@ -50,7 +50,9 @@ const haptic = () => { try { Plugins.Haptics?.impact?.({ style: 'LIGHT' }); } ca
 
 // ---------- state ----------
 const S = {
-  token: store.get('token'),
+  token: store.get('token'),        // this device's session (also kept in native Preferences; see keepToken)
+  pre: store.get('pre'),             // sign-in in progress: {step, street, city, match, email, signin}. On the device only.
+  verify: false,                     // the server asked this (older guest) account to confirm an email
   home: store.get('home'),           // last Home from the server (plus offline answers applied)
   outbox: store.get('outbox', []),   // answers waiting for a connection
   here: store.get('here'),           // {lat,lng} of your home, only on this device, for drop-box distances
@@ -69,7 +71,8 @@ async function api(path, { method = 'GET', body, timeout = 10000 } = {}) {
       body: body ? JSON.stringify(body) : undefined,
     });
     const j = await r.json().catch(() => ({}));
-    if (r.status === 401 && S.token && !path.startsWith('/login')) { signedOut(); throw new Error('Please start again.'); }
+    if (r.status === 401 && S.token) { signedOut(); throw new Error('Please sign in again.'); }
+    if (r.status === 403 && j.verify) { S.verify = true; render(); }
     if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong. Try again.'), { status: r.status });
     return j;
   } catch (e) {
@@ -142,6 +145,7 @@ async function flush(quiet) {
         setHome(S.outbox.reduce(applyLocal, h));
       } catch (e) {
         if (e.offline) { if (!quiet) toast('Saved on this phone. It will sync when you have a connection.'); break; }
+        if (e.status === 403) break; // confirm your email first; the answers wait
         S.outbox.shift(); store.set('outbox', S.outbox); toast(e.message); await refresh(); break;
       }
     }
@@ -154,12 +158,31 @@ async function refresh() {
   try {
     setHome(await api('/v2/home'));
     render();
-  } catch (e) { if (!e.offline && S.home) toast(e.message); }
+  } catch (e) { if (!e.offline && e.status !== 403 && S.home) toast(e.message); }
 }
 
+// ---------- the session token: kept where it survives app and live updates ----------
+// localStorage on the web. On the phone, also Capacitor Preferences (Android SharedPreferences), which
+// survives WebView data quirks; live updates keep the same origin, so localStorage survives them too.
+const Prefs = () => Plugins.Preferences;
+function keepToken(t) {
+  S.token = t;
+  store.set('token', t);
+  try { t ? Prefs()?.set({ key: 'mm.token', value: t }) : Prefs()?.remove({ key: 'mm.token' }); } catch { /* older app without the plugin */ }
+}
+async function restoreToken() {
+  try {
+    const v = (await Prefs()?.get({ key: 'mm.token' }))?.value;
+    if (v && !S.token) { S.token = v; store.set('token', v); }
+    else if (S.token && !v) Prefs()?.set({ key: 'mm.token', value: S.token });
+  } catch { /* none */ }
+}
+const setPre = (p) => { S.pre = p; store.set('pre', p); };
+
 function signedOut() {
-  S.token = null; S.home = null; S.outbox = [];
-  ['token', 'home', 'outbox', 'here'].forEach((k) => store.set(k, null));
+  keepToken(null);
+  S.home = null; S.outbox = []; S.verify = false; setPre(null);
+  ['home', 'outbox', 'here'].forEach((k) => store.set(k, null));
   location.hash = '#/';
   render();
 }
@@ -564,11 +587,6 @@ function welcome() {
     <button class="btn go" data-act="start">Get started</button>
     <p class="small">Free. Not run by any party or campaign.</p>
     <button class="link" data-act="signin">I already have an account</button>
-    ${S.ui.signin ? `<form data-form="signin">
-      <label for="se">Email</label><input id="se" name="email" type="email" autocomplete="email" required>
-      <label for="sp">Password</label><input id="sp" name="password" type="password" autocomplete="current-password" required>
-      <button class="btn go" type="submit">Sign in</button></form>` : ''}
-    ${S.ui.err ? `<p class="err">${esc(S.ui.err)}</p>` : ''}
     </section>
   </main>`;
 }
@@ -577,6 +595,86 @@ function welcome() {
 const inSetup = (h) => ['address', 'reg-ask', 'reg-check', 'reg-do', 'reg-in-person'].includes(h.step) || (h.step === 'plan' && !h.plan);
 // A real gear (the old sun-like one read as a light/dark switch).
 const gear = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.2" fill="none" stroke="currentColor" stroke-width="3.6" stroke-dasharray="2.83 2.83"/><circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>';
+
+// Before an account exists: address -> is this you? -> your election -> email -> code.
+// Nothing reaches the server's database until the email is confirmed. An older guest account
+// (S.verify) goes straight to email -> code and keeps everything it had.
+function signInScreens() {
+  const p = S.pre || { step: 'email', upgrade: true };
+  const ui = S.ui;
+  const err = ui.err ? `<p class="err">${esc(ui.err)}</p>` : '';
+  const backLink = p.upgrade && p.step === 'email' ? '' : '<a class="back" href="#/" data-act="pre-back" aria-label="Back">‹ Back</a>';
+  let body;
+  switch (p.step) {
+    case 'address':
+      body = `<section class="card step">
+        <h2>Where do you live?</h2>
+        <p>So we can show your ballot.</p>
+        <form data-form="lookup">
+          <label for="street">Street address</label>
+          <input id="street" name="street" autocomplete="street-address" placeholder="3100 Belmont Blvd" required value="${esc(p.street || '')}" aria-describedby="street-hint">
+          <p class="hint" id="street-hint">We keep your district, not your street.</p>
+          <label for="city">City</label>
+          <input id="city" name="city" autocomplete="address-level2" placeholder="West Richland" required value="${esc(p.city || '')}">
+          <button class="btn go" type="submit">Next</button>
+        </form>${err}
+      </section>`;
+      break;
+    case 'confirm':
+      body = `<section class="card step">
+        <h2>Is this your home?</h2>
+        <p class="big">${esc(titleCase(p.match.matchedAddress || p.match.homeLabel))}</p>
+        <button class="btn go" data-act="pre-yes">Yes, that's my home</button>
+        <button class="btn quiet" data-act="pre-no">No, fix it</button>
+      </section>`;
+      break;
+    case 'preview': {
+      const e = p.match.election;
+      const reg = e?.regDeadline && between(p.match.today, e.regDeadline);
+      body = `${e ? `<div class="count"><span class="num">${e.daysLeft}</span><span>day${e.daysLeft === 1 ? '' : 's'} until the<br><b>${esc(e.name)}</b> · ${fmt(e.date)}</span></div>` : ''}
+        <section class="card step">
+          <h2>${e ? `Your next election is ${fmtLong(e.date)}` : 'No election set yet'}</h2>
+          ${e && reg >= 0 ? `<p>Register or update your address by <b>${fmtLong(e.regDeadline)}</b> (${inDays(reg)}) to get your ballot in the mail.</p>` : ''}
+          ${!p.match.covered ? '<p class="note">Minute Man has the full ballot for Benton County so far. You still get deadlines and reminders.</p>' : '<p>We\'ll check you\'re registered, help you make a plan, and show who to vote for.</p>'}
+          <button class="btn go" data-act="pre-next">Keep going</button>
+        </section>`;
+      break;
+    }
+    case 'code':
+      body = `<section class="card step">
+        <h2>Enter the code</h2>
+        <p>We sent a 6-digit code to <b>${esc(p.email)}</b>. It works for 10 minutes.</p>
+        <form data-form="verify">
+          <label for="otp">Code</label>
+          <input id="otp" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" required autofocus>
+          <button class="btn go" type="submit">${p.signin ? 'Sign in' : 'Continue'}</button>
+        </form>${err}
+        <button class="link" data-act="resend">Send a new code</button>
+        <button class="link" data-act="pre-email">Use a different email</button>
+      </section>
+      <p class="small">Can't find it? Check your spam folder.</p>`;
+      break;
+    default: // email
+      body = `<section class="card step">
+        <h2>${p.upgrade ? 'Confirm your email' : p.signin ? 'Sign in' : "What's your email?"}</h2>
+        <p>${p.upgrade ? "Minute Man now signs you in with your email. Confirm it once and you'll stay signed in on this phone. Your answers stay as they are."
+          : p.signin ? "We'll email you a code. No password."
+          : "It keeps your account yours. We'll email you a code to sign in. No password."}</p>
+        <form data-form="sendcode">
+          <label for="em">Email</label>
+          <input id="em" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" required value="${esc(p.email || '')}">
+          <button class="btn go" type="submit">Send my code</button>
+        </form>${err}
+        ${p.upgrade ? '' : '<p class="small">We only use it to sign you in.</p>'}
+      </section>`;
+  }
+  return `<header class="top">${logo}<span class="name">Minute Man</span></header><main class="setup">${body.replace('</section>', backLink + '</section>')}</main>`;
+}
+
+async function sendCode(email) {
+  await api('/v2/code', { method: 'POST', body: { email } });
+  setPre({ ...(S.pre || { upgrade: true }), email, step: 'code' });
+}
 
 function homeScreen(h) {
   const setup = inSetup(h);
@@ -645,7 +743,6 @@ function peopleScreen(h) {
 }
 
 function settingsScreen(h) {
-  const ui = S.ui;
   return `<header class="bar">${back()}<span>Settings</span></header><main>
     <section class="card">
       <form data-form="name"><label for="nm">Your name</label><input id="nm" name="name" value="${esc(h.me.name)}" autocomplete="given-name"><button class="btn" type="submit">Save name</button></form>
@@ -653,14 +750,11 @@ function settingsScreen(h) {
     <section class="card"><b>Home</b><p>${esc(h.me.homeLabel || 'Not set')}</p><button class="btn" data-act="move">I moved</button></section>
     ${isNative ? `<section class="card"><b>Reminders</b><p id="remstate">Checking…</p><button class="btn" data-act="reminders">Turn on reminders</button></section>` : ''}
     <section class="card">
-      <b>Keep your account</b>
-      ${h.me.saved ? '<p>Saved. Sign in with your email on a new phone.</p>' : `
-      <form data-form="save"><label for="ae">Email</label><input id="ae" name="email" type="email" autocomplete="email" required>
-      <label for="ap">Password</label><input id="ap" name="password" type="password" minlength="8" autocomplete="new-password" required>
-      <button class="btn" type="submit">Save my account</button>
-      <p class="hint">So you can sign in on a new phone.</p></form>`}
-      ${ui.err ? `<p class="err">${esc(ui.err)}</p>` : ''}
-      ${h.me.saved ? '<button class="btn quiet" data-act="signout">Sign out</button>' : ''}
+      <b>Your account</b>
+      <p>${esc(h.me.email || '')}</p>
+      <p class="small">You stay signed in on this phone. On a new phone, sign in with a code sent to this email.</p>
+      <button class="btn quiet" data-act="signout">Sign out</button>
+      <button class="btn quiet" data-act="signout-all">Sign out on every device</button>
     </section>
     <section class="card about"><b>About</b>
       <p>Minute Man ${esc(VERSION)}${COMMIT ? ` (${esc(COMMIT)})` : ''}</p>
@@ -687,7 +781,10 @@ function render() {
   }
   const key = location.hash;
   const scroll = key === lastRoute ? window.scrollY : 0;
-  if (!S.token || !S.home) {
+  const needVerify = S.token && (S.verify || (S.home && S.home.me?.verified !== true));
+  if (needVerify || (!S.token && S.pre)) {
+    root.innerHTML = signInScreens();
+  } else if (!S.token || !S.home) {
     root.innerHTML = welcome();
     const ref = store.get('ref');
     if (ref && !S.ui.inviter && !S.ui.inviterAsked) {
@@ -765,17 +862,28 @@ document.addEventListener('click', async (ev) => {
     return share({ title: 'Reminder', text, url: WEB });
   }
   switch (d.act) {
-    case 'start': {
-      t.disabled = true;
-      try {
-        const r = await api('/v2/start', { method: 'POST', body: { ref: store.get('ref') } });
-        S.token = r.token; store.set('token', r.token); store.set('ref', null);
-        setHome(await api('/v2/home'));
-        reportDevice();
-      } catch (e) { S.ui.err = e.offline ? 'You need a connection the first time. Try again in a moment.' : e.message; }
+    case 'start': setPre({ step: 'address' }); return render();
+    case 'signin': setPre({ step: 'email', signin: true }); return render();
+    case 'pre-back': {
+      ev.preventDefault();
+      const p = S.pre || {};
+      const prev = { confirm: 'address', preview: 'address', email: p.signin || p.upgrade ? null : 'preview', code: 'email' }[p.step];
+      S.ui = {};
+      setPre(prev ? { ...p, step: prev } : p.upgrade ? { ...p, step: 'email' } : null);
       return render();
     }
-    case 'signin': S.ui.signin = !S.ui.signin; return render();
+    case 'pre-yes': setPre({ ...S.pre, step: 'preview' }); return render();
+    case 'pre-no': setPre({ ...S.pre, step: 'address', match: null }); return render();
+    case 'pre-next': setPre({ ...S.pre, step: 'email' }); return render();
+    case 'pre-email': S.ui = {}; setPre({ ...S.pre, step: 'email' }); return render();
+    case 'resend':
+      S.ui = {};
+      try { await sendCode(S.pre.email); toast('New code sent.'); } catch (e) { S.ui.err = e.message; }
+      return render();
+    case 'signout-all':
+      if (!confirm('Sign out on every phone and computer?')) return undefined;
+      await api('/v2/signout', { method: 'POST', body: { everywhere: true } }).catch(() => {});
+      return signedOut();
     case 'addr-yes': {
       const m = S.ui.match;
       if (m.lat != null) { S.here = { lat: m.lat, lng: m.lng }; store.set('here', S.here); }
@@ -813,7 +921,9 @@ document.addEventListener('click', async (ev) => {
     }
     case 'move': S.home.me.jurisdictionId = null; derive(S.home); location.hash = '#/'; return render();
     case 'reminders': await askReminders(); return aboutDetails();
-    case 'signout': return signedOut();
+    case 'signout':
+      await api('/v2/signout', { method: 'POST', body: {} }).catch(() => {});
+      return signedOut();
     default: return undefined;
   }
 });
@@ -844,6 +954,11 @@ async function planDone() {
   });
 }
 
+// The code form sends itself once 6 digits are in (typed, pasted or filled from the SMS/email suggestion).
+document.addEventListener('input', (ev) => {
+  if (ev.target.id === 'otp' && ev.target.value.replace(/\D/g, '').length === 6) ev.target.form.requestSubmit();
+});
+
 document.addEventListener('change', (ev) => {
   if (!ev.target.matches('[data-otherday]') || !ev.target.value) return;
   const day = ev.target.value;
@@ -872,19 +987,33 @@ document.addEventListener('submit', async (ev) => {
         // The server set your area already; Home moves on when you confirm the match.
         break;
       }
-      case 'signin': {
-        const r = await api('/login', { method: 'POST', body: v });
-        S.token = r.token; store.set('token', r.token);
-        setHome(await api('/v2/home'));
-        S.ui = {};
-        reportDevice();
+      case 'lookup': {
+        const city = /,\s*(wa|washington)\b/i.test(v.city) ? v.city : `${v.city}, WA`;
+        setPre({ ...S.pre, street: v.street, city: v.city });
+        const m = await api('/v2/lookup', { method: 'POST', body: { address: `${v.street}, ${city}` }, timeout: 20000 });
+        setPre({ ...S.pre, match: m, step: 'confirm' });
         break;
       }
-      case 'save':
-        await api('/v2/save', { method: 'POST', body: v });
-        toast('Account saved.');
-        await refresh();
+      case 'sendcode':
+        await sendCode(String(v.email || '').trim());
         break;
+      case 'verify': {
+        const p = S.pre || {};
+        const ref = store.get('ref');
+        const m = p.match;
+        const r = await api('/v2/verify', { method: 'POST', body: {
+          email: p.email, code: v.code, ref,
+          home: m ? { jurisdictionId: m.jurisdictionId, homeLabel: m.homeLabel } : undefined,
+        } });
+        keepToken(r.token);
+        if (m?.lat != null) { S.here = { lat: m.lat, lng: m.lng }; store.set('here', S.here); }
+        setPre(null); S.verify = false; S.ui = {};
+        setHome(await api('/v2/home'));
+        if (ref) { store.set('ref', null); if (!r.created) joinCode(ref); }
+        reportDevice();
+        if (p.upgrade) toast('Email confirmed. Thanks!');
+        break;
+      }
       case 'name':
         await answer({ name: v.name });
         break;
@@ -893,7 +1022,10 @@ document.addEventListener('submit', async (ev) => {
         break;
       default: break;
     }
-  } catch (e) { S.ui.err = e.message; if (f.dataset.form !== 'address' && f.dataset.form !== 'save' && f.dataset.form !== 'signin') toast(e.message); }
+  } catch (e) {
+    S.ui.err = e.offline ? 'No connection right now. Try again in a moment.' : e.message;
+    if (!['address', 'lookup', 'sendcode', 'verify'].includes(f.dataset.form)) toast(S.ui.err);
+  }
   render();
 });
 
@@ -914,7 +1046,7 @@ function boot() {
   try { Plugins.CapacitorUpdater?.notifyAppReady?.(); } catch { /* not native */ }
   render();
   window.addEventListener('hashchange', () => { S.ui = {}; render(); });
-  if (S.token) { refresh(); reportDevice(); }
+  restoreToken().then(() => { render(); if (S.token) { refresh(); reportDevice(); } });
   window.addEventListener('online', () => flush(true));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;

@@ -241,3 +241,4 @@ details.card { padding: var(--s2) 0; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
   .sheet-body h2 svg path { stroke-dashoffset: 0; }
 }
+#otp { font-size: 28px; letter-spacing: .3em; font-variant-numeric: tabular-nums; }
