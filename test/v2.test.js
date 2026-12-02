@@ -129,3 +129,12 @@ test('devices report their version; admin can list them', async () => {
   const list = await call('/admin/devices', { token: 'adm' });
   assert.deepEqual(list.map((d) => d.deviceId).sort(), ['d1', 'd2']);
 });
+
+test('admin can remove a device and the account on it', async () => {
+  const t = await start();
+  await call('/v2/device', { method: 'POST', token: t, body: { deviceId: 'd1', platform: 'web', version: '2.0.1' } });
+  const r = await call('/admin/devices/d1?account=1', { method: 'DELETE', token: 'adm' });
+  assert.equal(r.deletedAccount, true);
+  assert.ok(!(await call('/admin/devices', { token: 'adm' })).some((d) => d.deviceId === 'd1'));
+  await assert.rejects(call('/v2/home', { token: t }));
+});

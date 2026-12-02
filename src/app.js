@@ -205,14 +205,26 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
       posts: q('SELECT id, activity_id, body, image, at FROM posts WHERE user_id=?'),
     };
   });
-  route('DELETE', '/api/me', async ({ user }) => {
+  async function deleteAccount(id) {
     // Your posts and their photos go first (the photos live outside the database).
-    await deleteUserPosts(db, media, user.id);
+    await deleteUserPosts(db, media, id);
     // Bonuses your recruiter earned from you go too, so throwaway accounts can't farm points.
-    db.prepare('DELETE FROM bonuses WHERE source LIKE ?').run(`recruit:${user.id}:%`);
-    db.prepare('DELETE FROM users WHERE id=?').run(user.id);
+    db.prepare('DELETE FROM bonuses WHERE source LIKE ?').run(`recruit:${id}:%`);
+    db.prepare('DELETE FROM users WHERE id=?').run(id);
+  }
+  route('DELETE', '/api/me', async ({ user }) => {
+    await deleteAccount(user.id);
     return { ok: true };
   });
+  // Developer: drop a device from the version list; ?account=1 also deletes the account it's signed in to.
+  route('DELETE', '/api/admin/devices/:id', async ({ params, query }) => {
+    const d = db.prepare('SELECT user_id FROM devices WHERE device_id=?').get(params.id);
+    if (!d) throw new HttpError(404, 'device not found');
+    const account = query.get('account') === '1' && d.user_id != null;
+    if (account) await deleteAccount(d.user_id);
+    db.prepare('DELETE FROM devices WHERE device_id=?').run(params.id);
+    return { ok: true, deletedAccount: account };
+  }, { auth: 'admin' });
 
   route('GET', '/api/clock', () => ({ ...clockConfig(), date: clockConfig().demoDate, now: new Date().toISOString() }), { auth: false });
 
