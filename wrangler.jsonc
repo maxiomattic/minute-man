@@ -27,7 +27,9 @@
         "bindings": [{ "name": "CVAS_DB", "class_name": "CvasDb" }]
       },
       "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CvasDb"] }],
-      "vars": { "CVAS_REGION": "wa", "CVAS_ZONE": "America/Los_Angeles", "CVAS_PREVIEW": "1", "CVAS_DEMO_DATE": "2026-10-20" }
+      "vars": { "CVAS_REGION": "wa", "CVAS_ZONE": "America/Los_Angeles", "CVAS_PREVIEW": "1", "CVAS_DEMO_DATE": "2026-10-20",
+        // Until a sending domain exists, preview shows sign-in codes on screen instead of emailing them.
+        "MAIL_TEST_CODES": "1" }
     }
   }
 }

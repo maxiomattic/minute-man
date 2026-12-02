@@ -243,3 +243,17 @@ test('an invite link made before signing up connects you to the inviter', async 
   const v = await signIn('invitee@example.org', { body: { ref: code } });
   assert.equal((await call('/v2/home', { token: v.token })).people[0].name, 'Ina');
 });
+
+test('test mode (preview only): the code comes back instead of an email, and still has to be entered', async () => {
+  const sent = mail.length;
+  const app = createApp(db, { passwords: false, mailer: async (m) => mail.push(m), testCodes: true });
+  const post = async (path, body) => (await app(new Request('http://t/api' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': freshIp() }, body: JSON.stringify(body) }))).json();
+  const r = await post('/v2/code', { email: 'tester@example.org' });
+  assert.match(r.testCode, /^\d{6}$/);
+  assert.equal(mail.length, sent, 'no email sent');
+  assert.match((await post('/v2/verify', { email: 'tester@example.org', code: wrong(r.testCode) })).error, /isn't right/);
+  assert.ok((await post('/v2/verify', { email: 'tester@example.org', code: r.testCode })).token);
+  // The normal app never returns the code.
+  const normal = await call('/v2/code', { method: 'POST', body: { email: 'tester2@example.org' } });
+  assert.equal(normal.testCode, undefined);
+});

@@ -643,7 +643,8 @@ function signInScreens() {
     case 'code':
       body = `<section class="card step">
         <h2>Enter the code</h2>
-        <p>We sent a 6-digit code to <b>${esc(p.email)}</b>. It works for 10 minutes.</p>
+        ${p.testCode ? `<p class="note">Test version: no email is sent yet. Your code is <b>${esc(p.testCode)}</b>.</p>`
+          : `<p>We sent a 6-digit code to <b>${esc(p.email)}</b>. It works for 10 minutes.</p>`}
         <form data-form="verify">
           <label for="otp">Code</label>
           <input id="otp" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" required autofocus>
@@ -672,8 +673,8 @@ function signInScreens() {
 }
 
 async function sendCode(email) {
-  await api('/v2/code', { method: 'POST', body: { email } });
-  setPre({ ...(S.pre || { upgrade: true }), email, step: 'code' });
+  const r = await api('/v2/code', { method: 'POST', body: { email } });
+  setPre({ ...(S.pre || { upgrade: true }), email, step: 'code', testCode: r.testCode || null });
 }
 
 function homeScreen(h) {

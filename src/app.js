@@ -58,7 +58,7 @@ const CORS = {
 
 // v2 (Washington) runs with passwords: false: no password sign-up or sign-in, and every signed-in route
 // except sign-out needs a verified email (see src/auth.js). v1 (the Texas showcase and its tests) keeps passwords.
-export function createApp(db, { adminToken, seed, geocode = censusGeocode, media = sqliteMedia(db), version = 'dev', passwords = true, mailer = logMailer } = {}) {
+export function createApp(db, { adminToken, seed, geocode = censusGeocode, media = sqliteMedia(db), version = 'dev', passwords = true, mailer = logMailer, testCodes = false } = {}) {
   const routes = [];
   const route = (method, pattern, handler, opts = {}) => {
     const keys = [];
@@ -769,7 +769,7 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
 
   engagementRoutes(route, { db, HttpError, bad, upcomingElections, today, ballotFor, visibleActions });
   feedPosts = postRoutes(route, { db, HttpError, bad, media, today });
-  authRoutes(route, { db, HttpError, bad, issueSession, geocode, matchJurisdiction, mailer, today });
+  authRoutes(route, { db, HttpError, bad, issueSession, geocode, matchJurisdiction, mailer, today, testCodes });
   v2Routes(route, { db, HttpError, bad, ballotFor, today, version });
 
   if (seed) {

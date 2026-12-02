@@ -67,7 +67,9 @@ export function loginEmail(code) {
 /** The default mailer for local work: prints the code to the server log. */
 export const logMailer = async ({ to, subject }) => { console.log(`[mail] to ${to}: ${subject}`); };
 
-export function authRoutes(route, { db, HttpError, bad, issueSession, geocode, matchJurisdiction, mailer, today }) {
+// testCodes: no email is sent; the code comes back in the answer for the app to show. Only for the
+// preview worker until a sending domain exists. Never on the live worker: anyone could sign in as anyone.
+export function authRoutes(route, { db, HttpError, bad, issueSession, geocode, matchJurisdiction, mailer, today, testCodes = false }) {
   for (const m of AUTH_MIGRATIONS) try { db.exec(m); } catch { /* already applied */ }
   const tooMany = (msg) => new HttpError(429, msg);
   const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
@@ -120,6 +122,7 @@ export function authRoutes(route, { db, HttpError, bad, issueSession, geocode, m
     db.prepare(`INSERT INTO login_codes (email, hash, expires_at, attempts) VALUES (?,?,?,0)
       ON CONFLICT(email) DO UPDATE SET hash=excluded.hash, expires_at=excluded.expires_at, attempts=0`)
       .run(email, await hashCode(email, code), new Date(Date.now() + CODE_TTL_MIN * 60000).toISOString());
+    if (testCodes) return { ok: true, minutes: CODE_TTL_MIN, testCode: code };
     try {
       await mailer({ to: email, ...loginEmail(code) });
     } catch (e) {
