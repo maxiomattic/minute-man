@@ -128,7 +128,7 @@ export function remindersFor({ state, plan, user, place = null, today, now = new
 
 const fmtDay = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-export function v2Routes(route, { db, HttpError, bad, ballotFor, today, version }) {
+export function v2Routes(route, { db, HttpError, bad, ballotFor, today, version, emailReady = true }) {
   for (const m of V2_MIGRATIONS) try { db.exec(m); } catch { /* already applied */ }
 
   const getReg = (uid) => db.prepare('SELECT status FROM registrations WHERE user_id=?').get(uid);
@@ -190,7 +190,7 @@ export function v2Routes(route, { db, HttpError, bad, ballotFor, today, version 
     const contests = election ? ballotFor(user, election) : [];
     return {
       version, today: d,
-      me: { id: user.id, name: user.name || '', homeLabel: user.home_label, jurisdictionId: user.jurisdiction_id || null, covered: !!rules.covered, saved: !!user.email_verified, verified: !!user.email_verified, email: user.email, invite: inviteCode(db, user) },
+      me: { id: user.id, name: user.name || '', homeLabel: user.home_label, jurisdictionId: user.jurisdiction_id || null, covered: !!rules.covered, saved: !!user.email_verified, verified: !!user.email_verified, mustVerify: emailReady && !user.email_verified, email: user.email_verified ? user.email : null, invite: inviteCode(db, user) },
       step: state.step, checklist: state.checklist, election: state.election, registration: state.regStatus,
       regCommit: user.reg_commit || null,
       plan,

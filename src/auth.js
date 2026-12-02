@@ -67,10 +67,14 @@ export function loginEmail(code) {
 /** The default mailer for local work: prints the code to the server log. */
 export const logMailer = async ({ to, subject }) => { console.log(`[mail] to ${to}: ${subject}`); };
 
+// No mailer (the live worker before a sending domain exists): sign-in stays as it was before codes,
+// a guest account made on first open, so the live app keeps working; email codes switch on by
+// themselves once the worker has a mailer.
 // testCodes: no email is sent; the code comes back in the answer for the app to show. Only for the
 // preview worker until a sending domain exists. Never on the live worker: anyone could sign in as anyone.
 export function authRoutes(route, { db, HttpError, bad, issueSession, geocode, matchJurisdiction, mailer, today, testCodes = false }) {
   for (const m of AUTH_MIGRATIONS) try { db.exec(m); } catch { /* already applied */ }
+  const emailReady = testCodes || !!mailer;
   const tooMany = (msg) => new HttpError(429, msg);
   const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
   const count = (key, ms) => db.prepare('SELECT COUNT(*) n FROM rate_events WHERE key=? AND at > ?').get(key, iso(ms)).n;
@@ -103,6 +107,7 @@ export function authRoutes(route, { db, HttpError, bad, issueSession, geocode, m
       matchedAddress: geo.matchedAddress || null,
       lat: geo.lat ?? null, lng: geo.lng ?? null,
       covered: !!rulesFor(db, jid).covered,
+      signin: emailReady ? 'email' : 'guest',
       today: today(),
       election: e && { name: e.name, date: e.date, daysLeft: days(today(), e.date), regDeadline: e.registration_deadline, ballotsOut: e.early_voting_start },
     };
@@ -123,6 +128,7 @@ export function authRoutes(route, { db, HttpError, bad, issueSession, geocode, m
       ON CONFLICT(email) DO UPDATE SET hash=excluded.hash, expires_at=excluded.expires_at, attempts=0`)
       .run(email, await hashCode(email, code), new Date(Date.now() + CODE_TTL_MIN * 60000).toISOString());
     if (testCodes) return { ok: true, minutes: CODE_TTL_MIN, testCode: code };
+    if (!mailer) throw new HttpError(503, "Signing in with email isn't ready yet. Go back and tap Get started.");
     try {
       await mailer({ to: email, ...loginEmail(code) });
     } catch (e) {
@@ -181,6 +187,18 @@ export function authRoutes(route, { db, HttpError, bad, issueSession, geocode, m
     return { token: issueSession(user.id), created };
   }, { auth: false });
 
+  // ---- until email works: a guest account on first open (how v2 started) ----
+  if (!emailReady) route('POST', '/api/v2/start', async ({ body }) => {
+    const id = Number(db.prepare(`INSERT INTO users (email, name, pw_hash, guest) VALUES (?, '', '!', 1)`)
+      .run(`guest-${crypto.randomUUID()}@device.invalid`).lastInsertRowid);
+    const ref = body.ref && db.prepare('SELECT id FROM users WHERE ref_code=?').get(String(body.ref).trim().toUpperCase());
+    if (ref && ref.id !== id) {
+      db.prepare('UPDATE users SET referred_by=? WHERE id=?').run(ref.id, id);
+      db.prepare(`INSERT OR IGNORE INTO friendships (a, b, status) VALUES (?,?,'accepted')`).run(ref.id, id);
+    }
+    return { token: issueSession(id) };
+  }, { auth: false });
+
   // ---- sign out: this device, or every device ----
   route('POST', '/api/v2/signout', ({ user, token, body }) => {
     if (body.everywhere) db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
@@ -203,5 +221,5 @@ export function workerMailer(env) {
       if (!r.ok) throw new Error(`resend ${r.status}: ${(await r.text()).slice(0, 200)}`);
     };
   }
-  return async () => { throw new Error('no mail provider configured'); };
+  return null; // no mailer: see authRoutes
 }

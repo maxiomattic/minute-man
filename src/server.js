@@ -40,7 +40,8 @@ const media = {
 let version = 'dev';
 try { version = JSON.parse(await readFile(join(root, 'www', 'version.json'), 'utf8')).version || 'dev'; } catch {}
 // v2 has no passwords; sign-in codes are printed to this log instead of emailed.
-const handle = createApp(db, { adminToken: process.env.CVAS_ADMIN_TOKEN, seed, media, version, passwords: !wa });
+// CVAS_NO_MAIL=1 acts like the live worker before it can send email (guest start, no codes).
+const handle = createApp(db, { adminToken: process.env.CVAS_ADMIN_TOKEN, seed, media, version, passwords: !wa, ...(process.env.CVAS_NO_MAIL ? { mailer: null } : {}) });
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml',

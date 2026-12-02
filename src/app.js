@@ -769,8 +769,9 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
 
   engagementRoutes(route, { db, HttpError, bad, upcomingElections, today, ballotFor, visibleActions });
   feedPosts = postRoutes(route, { db, HttpError, bad, media, today });
+  const emailReady = testCodes || !!mailer;
   authRoutes(route, { db, HttpError, bad, issueSession, geocode, matchJurisdiction, mailer, today, testCodes });
-  v2Routes(route, { db, HttpError, bad, ballotFor, today, version });
+  v2Routes(route, { db, HttpError, bad, ballotFor, today, version, emailReady });
 
   if (seed) {
     route('POST', '/api/admin/reseed', async () => {
@@ -817,7 +818,7 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
         // Sliding expiry: a session in use is pushed out to a year again (at most once a day).
         if (Date.parse(user.session_expires) < now + (SESSION_DAYS - 1) * 86400000)
           db.prepare('UPDATE sessions SET expires_at=? WHERE token=?').run(new Date(now + SESSION_DAYS * 86400000).toISOString(), token);
-        if (!passwords && !user.email_verified && !r.unverifiedOk) throw new HttpError(403, 'Confirm your email to keep going.', { verify: true });
+        if (!passwords && emailReady && !user.email_verified && !r.unverifiedOk) throw new HttpError(403, 'Confirm your email to keep going.', { verify: true });
       }
       const ip = req.headers.get('cf-connecting-ip') || (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'local';
       const out = await r.handler({ req, user, token, params, body, ip, query: url.searchParams });

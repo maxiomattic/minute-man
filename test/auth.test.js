@@ -257,3 +257,21 @@ test('test mode (preview only): the code comes back instead of an email, and sti
   const normal = await call('/v2/code', { method: 'POST', body: { email: 'tester2@example.org' } });
   assert.equal(normal.testCode, undefined);
 });
+
+test('no mailer yet (the live worker before a sending domain): guest start as before, no email gate', async () => {
+  const app = createApp(db, { passwords: false, mailer: null, geocode: async (a) => GEO[a] || null });
+  const req = async (path, { method = 'POST', body, token } = {}) => {
+    const r = await app(new Request('http://t/api' + path, { method, headers: { 'content-type': 'application/json', 'cf-connecting-ip': freshIp(), ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body && JSON.stringify(body) }));
+    return { status: r.status, data: await r.json() };
+  };
+  assert.equal((await req('/v2/lookup', { body: { address: '3100 Belmont Blvd, West Richland, WA' } })).data.signin, 'guest');
+  assert.equal((await req('/v2/code', { body: { email: 'nomail@example.org' } })).status, 503);
+  const { token } = (await req('/v2/start', { body: {} })).data;
+  await req('/me/address', { body: { address: '3100 Belmont Blvd, West Richland, WA' }, token });
+  const h = (await req('/v2/home', { method: 'GET', token })).data;
+  assert.equal(h.step, 'reg-ask');
+  assert.equal(h.me.mustVerify, false);
+  // The app with a mailer has no guest start, and asks that same guest to confirm an email.
+  assert.equal((await raw('/v2/start', { method: 'POST', body: {} })).status, 404);
+  assert.equal((await raw('/v2/home', { token })).status, 403);
+});

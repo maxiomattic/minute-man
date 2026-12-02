@@ -653,7 +653,7 @@ function signInScreens() {
         <button class="link" data-act="resend">Send a new code</button>
         <button class="link" data-act="pre-email">Use a different email</button>
       </section>
-      <p class="small">Can't find it? Check your spam folder.</p>`;
+      ${p.testCode ? '' : '<p class="small">Can\'t find it? Check your spam folder.</p>'}`;
       break;
     default: // email
       body = `<section class="card step">
@@ -750,13 +750,13 @@ function settingsScreen(h) {
     </section>
     <section class="card"><b>Home</b><p>${esc(h.me.homeLabel || 'Not set')}</p><button class="btn" data-act="move">I moved</button></section>
     ${isNative ? `<section class="card"><b>Reminders</b><p id="remstate">Checking…</p><button class="btn" data-act="reminders">Turn on reminders</button></section>` : ''}
-    <section class="card">
+    ${h.me.verified ? `<section class="card">
       <b>Your account</b>
       <p>${esc(h.me.email || '')}</p>
       <p class="small">You stay signed in on this phone. On a new phone, sign in with a code sent to this email.</p>
       <button class="btn quiet" data-act="signout">Sign out</button>
       <button class="btn quiet" data-act="signout-all">Sign out on every device</button>
-    </section>
+    </section>` : ''}
     <section class="card about"><b>About</b>
       <p>Minute Man ${esc(VERSION)}${COMMIT ? ` (${esc(COMMIT)})` : ''}</p>
       <p class="small" id="bundle">${BUILT_AT ? `Built ${esc(new Date(BUILT_AT).toLocaleString())}` : ''}</p>
@@ -782,7 +782,7 @@ function render() {
   }
   const key = location.hash;
   const scroll = key === lastRoute ? window.scrollY : 0;
-  const needVerify = S.token && (S.verify || (S.home && S.home.me?.verified !== true));
+  const needVerify = S.token && (S.verify || !!S.home?.me?.mustVerify);
   if (needVerify || (!S.token && S.pre)) {
     root.innerHTML = signInScreens();
   } else if (!S.token || !S.home) {
@@ -875,7 +875,23 @@ document.addEventListener('click', async (ev) => {
     }
     case 'pre-yes': setPre({ ...S.pre, step: 'preview' }); return render();
     case 'pre-no': setPre({ ...S.pre, step: 'address', match: null }); return render();
-    case 'pre-next': setPre({ ...S.pre, step: 'email' }); return render();
+    case 'pre-next': {
+      if (S.pre.match.signin !== 'guest') { setPre({ ...S.pre, step: 'email' }); return render(); }
+      // Email sign-in isn't switched on for this server yet: make the account on this phone, as before.
+      t.disabled = true;
+      try {
+        const p = S.pre;
+        const r = await api('/v2/start', { method: 'POST', body: { ref: store.get('ref') } });
+        keepToken(r.token); store.set('ref', null);
+        const city = /,\s*(wa|washington)\b/i.test(p.city) ? p.city : `${p.city}, WA`;
+        await api('/me/address', { method: 'POST', body: { address: `${p.street}, ${city}` }, timeout: 20000 });
+        if (p.match.lat != null) { S.here = { lat: p.match.lat, lng: p.match.lng }; store.set('here', S.here); }
+        setPre(null);
+        setHome(await api('/v2/home'));
+        reportDevice();
+      } catch (e) { toast(e.offline ? 'No connection right now. Try again in a moment.' : e.message); }
+      return render();
+    }
     case 'pre-email': S.ui = {}; setPre({ ...S.pre, step: 'email' }); return render();
     case 'resend':
       S.ui = {};
