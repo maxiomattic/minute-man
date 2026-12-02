@@ -440,9 +440,11 @@ function planSummary(h) {
   return `<div class="plan"><b>Your plan</b><p>${fmtLong(p.day)}, ${SLOT[p.slot][1]}</p><p>${how}</p></div>`;
 }
 
-// What each screen of the plan needs. Ways to vote, in the order we recommend them (plan.js):
-// in person early (3 screens: how, day, time), paper ballot early (4: how, day, time, drop box or
-// mail), in person on Election Day (2: how, time). With no voting center known, it's paper only.
+// The plan guides; it never shows a menu of ways to vote. It opens on the best way that still works
+// (plan.js has the order: in person early, then the paper ballot early, then in person on Election
+// Day) and offers the next one only when the voter says this one won't work for them.
+// With no voting center known, it's the paper ballot only.
+const METHOD_ORDER = ['early', 'paper', 'eday'];
 function planOptions(h) {
   const e = h.election;
   const vc = h.rules?.voteCenter;
@@ -460,80 +462,90 @@ function planOptions(h) {
   const last = center ? addDays(e.date, -1) : e.date;
   for (let x = paperOpen; x <= last; x = addDays(x, 1)) if (from('paper')(x)) paper.push(x);
   const eday = center && vc && from('eday')(e.date) ? [e.date] : [];
-  return { vc, center, days: { early, paper, eday } };
+  const days = { early, paper, eday };
+  return { vc, center, days, methods: METHOD_ORDER.filter((k) => days[k].length) };
 }
 
 function planCard(h) {
   const e = h.election;
   const o = planOptions(h);
   const d = (S.ui.plan ||= {});
-  const methods = [
-    ['early', 'Vote in person, early', o.center ? `${esc(o.center.name)}, Kennewick. Weekdays from ${fmt(e.centerOpens > h.today ? e.centerOpens : (o.days.early[0] || h.today))}.` : ''],
-    ['paper', 'Fill in your paper ballot early', 'It comes in the mail. Return it to a drop box, or mail it a week before.'],
-    ['eday', 'Vote in person on Election Day', `${fmtLong(e.date)}, until 8 PM.`],
-  ].filter(([k]) => o.days[k].length);
-  if (!o.center) d.method ||= 'paper';
-  if (methods.length === 1) d.method ||= methods[0][0];
-  const total = { early: 3, paper: 4, eday: 2 }[d.method] || 3;
-  const kicker = (n) => `<p class="kicker">Make your plan · ${n} of ${methods.length > 1 ? total : total - 1}</p>`;
-  const n = (i) => (methods.length > 1 ? i : i - 1);
-  const backBtn = (label = 'Back') => (methods.length > 1 || d.day) ? `<button class="btn quiet" data-act="plan-back">${label}</button>` : '';
+  if (!o.methods.includes(d.method)) d.method = o.methods[0];
+  if (!d.method) return `<section class="card step"><h2>Voting is over for this election</h2><p>We'll let you know when the next one is coming.</p></section>`;
+  const next = o.methods[o.methods.indexOf(d.method) + 1];
+  const first = d.method === o.methods[0];
+  const kicker = '<p class="kicker">Make your plan</p>';
+  const back = (label = 'Back') => `<button class="btn quiet" data-act="plan-back">${label}</button>`;
+  const hours = o.vc ? `<p class="small">${esc(o.vc.hours)}${o.vc.hoursConfirmed ? '' : ` ${esc(o.vc.hoursNote || '')}`}</p>` : '';
+  const town = o.center ? titleCase(o.center.address.split(',').at(-2)?.trim() || '') : '';
+  const day = d.method === 'eday' ? e.date : d.day;
 
-  if (!d.method && !methods.length) return `<section class="card step"><h2>Voting is over for this election</h2><p>We'll let you know when the next one is coming.</p></section>`;
-  if (!d.method) {
-    return `<section class="card step">
-      <p class="kicker">Make your plan · 1 of 3</p>
-      <h2>How will you vote?</h2>
-      ${methods.map(([k, label, sub], i) => `<button class="btn box" data-method="${k}"><b>${label}</b><small>${i === 0 ? '<b>Recommended.</b> ' : ''}${sub}</small></button>`).join('')}
-    </section>`;
-  }
-  if (d.method === 'eday') d.day = e.date;
-  if (!d.day) {
+  if (!day) {
     const all = o.days[d.method];
     let opts;
     if (d.method === 'paper') {
       // Weekends first: that's when most people have time to sit down with the ballot.
-      opts = all.filter((x) => [0, 6].includes(noon(x).getUTCDay())).slice(0, 4);
-      if (all[0] && !opts.includes(all[0])) opts = [all[0], ...opts].slice(0, 4);
-    } else opts = all.slice(0, 4);
-    const intro = d.method === 'early'
-      ? `The voting center is open weekdays from ${fmt(e.centerOpens)}. Going early means no Election Day line.`
-      : `${e.ballotsOut && h.today < e.ballotsOut ? `Ballots go out ${fmt(e.ballotsOut)}. ` : ''}People who pick a day are much more likely to vote.`;
+      opts = all.filter((x) => [0, 6].includes(noon(x).getUTCDay())).slice(0, 3);
+      if (all[0] && !opts.includes(all[0])) opts = [all[0], ...opts].slice(0, 3);
+    } else opts = all.slice(0, 3);
+    const early = d.method === 'early';
+    const head = early
+      ? `<h2>Vote early, in person</h2>
+        <p>Go to the ${esc(o.center.name)} in ${esc(town)} before Election Day. No line, and your vote is in.</p>
+        <h3>What day will you go?</h3>`
+      : `<h2>${first ? 'Fill in your ballot at home' : 'Then fill in your ballot at home'}</h2>
+        <p>${e.ballotsOut && h.today < e.ballotsOut ? `It comes in the mail around ${fmt(addDays(e.ballotsOut, 2))}. ` : ''}Do it early and drop it off.</p>
+        <h3>What day will you fill it in?</h3>`;
+    const nope = next && (early ? "I can't get there before Election Day" : "I can't do it before Election Day");
     return `<section class="card step">
-      ${kicker(n(2))}
-      <h2>${d.method === 'early' ? 'What day will you go?' : 'What day will you fill in your ballot?'}</h2>
-      <p>${intro}</p>
+      ${kicker}
+      ${head}
       ${opts.map((x) => `<button class="btn" data-day="${x}">${x === h.today ? 'Today' : fmtLong(x)}</button>`).join('')}
       ${all.length > opts.length ? `<label for="otherday">Another day</label>
       <input id="otherday" type="date" min="${all[0]}" max="${all.at(-1)}" data-otherday>` : ''}
       ${S.ui.dayErr ? `<p class="err">${esc(S.ui.dayErr)}</p>` : ''}
-      ${backBtn()}
+      ${early ? hours : ''}
+      ${nope ? `<button class="btn quiet" data-act="plan-next">${nope}</button>` : ''}
+      ${!first ? back() : ''}
     </section>`;
   }
   if (!d.slot) {
     const now = new Date();
-    const slots = slotsFor(d.method, d.day, e.date, o.vc)
-      .filter((k) => d.day !== h.today || SLOT[k][2] * 60 + SLOT[k][3] > now.getHours() * 60 + now.getMinutes());
-    const inPerson = d.method !== 'paper';
+    const slots = slotsFor(d.method, day, e.date, o.vc)
+      .filter((k) => day !== h.today || SLOT[k][2] * 60 + SLOT[k][3] > now.getHours() * 60 + now.getMinutes());
+    if (d.method === 'eday') {
+      return `<section class="card step">
+        ${kicker}
+        <h2>${first ? 'Vote in person on Election Day' : 'Then vote in person on Election Day'}</h2>
+        <p>${fmtLong(e.date)}, at the ${esc(o.center.name)} in ${esc(town)}. Open until 8 PM.</p>
+        <h3>What time will you go?</h3>
+        ${slots.map((k) => `<button class="btn" data-slot="${k}">${SLOT[k][0]} <small>(${SLOT[k][1]})</small></button>`).join('')}
+        ${!first ? back() : ''}
+      </section>`;
+    }
     return `<section class="card step">
-      ${kicker(n(d.method === 'eday' ? 2 : 3))}
-      <h2>What time of day?</h2>
-      <p>${fmtLong(d.day)}${inPerson && o.center ? ` at the ${esc(o.center.name)}` : ''}</p>
+      ${kicker}
+      <h2>What time ${d.method === 'early' ? 'will you go' : 'of day'}?</h2>
+      <p>${fmtLong(day)}${d.method === 'early' ? ` at the ${esc(o.center.name)}` : ''}</p>
       ${slots.map((k) => `<button class="btn" data-slot="${k}">${SLOT[k][0]} <small>(${SLOT[k][1]})</small></button>`).join('')}
-      ${inPerson && o.vc ? `<p class="small">${esc(o.vc.hours)}${o.vc.hoursConfirmed ? '' : ` ${esc(o.vc.hoursNote || '')}`}</p>` : ''}
-      ${backBtn(d.method === 'eday' ? 'Back' : 'Pick a different day')}
+      ${d.method === 'early' ? hours : ''}
+      ${back('Pick a different day')}
     </section>`;
   }
-  const mailOk = between(d.day, e.date) >= 7;
+  // Paper ballot: the nearest drop box is the plan. Other boxes and mail sit behind one quiet button.
+  const mailOk = between(day, e.date) >= 7;
   const list = boxes();
-  const shown = S.ui.allBoxes ? list : list.slice(0, 3);
+  const box = (p, cls = 'btn box') => `<button class="${cls}" data-box="${p.id}"><b>${esc(p.name)}</b><small>${esc(p.address)}${p.mi != null ? ` · ${p.mi.toFixed(1)} mi` : ''}${/Drive-up/.test(p.hours || '') ? ' · drive-up' : ''}</small></button>`;
+  const [near, ...rest] = list;
   return `<section class="card step">
-    ${kicker(n(4))}
-    <h2>How will you turn it in?</h2>
-    ${shown.map((p) => `<button class="btn box" data-box="${p.id}"><b>${esc(p.name)}</b><small>${esc(p.address)}${p.mi != null ? ` · ${p.mi.toFixed(1)} mi` : ''}${/Drive-up/.test(p.hours || '') ? ' · drive-up' : ''}</small></button>`).join('')}
-    ${list.length > 3 && !S.ui.allBoxes ? '<button class="btn quiet" data-act="all-boxes">Show all drop boxes</button>' : ''}
-    ${mailOk ? '<button class="btn" data-how="mail"><b>Mail it</b><small>No stamp needed. Mail it at least a week before Election Day.</small></button>' : ''}
-    <button class="btn quiet" data-act="plan-back">Back</button>
+    ${kicker}
+    <h2>Then drop it off here</h2>
+    <p>Your closest drop box. Open until 8 PM on Election Day.</p>
+    ${near ? box(near) : ''}
+    ${S.ui.allBoxes ? `${rest.map((p) => box(p)).join('')}
+      ${mailOk ? '<button class="btn box" data-how="mail"><b>Mail it</b><small>No stamp needed. Mail it at least a week before Election Day.</small></button>' : ''}`
+    : `<button class="btn quiet" data-act="all-boxes">Somewhere else</button>`}
+    ${back()}
   </section>`;
 }
 
@@ -714,7 +726,7 @@ async function joinCode(code) {
 
 // ---------- events ----------
 document.addEventListener('click', async (ev) => {
-  const t = ev.target.closest('[data-act],[data-ans],[data-commit],[data-method],[data-day],[data-slot],[data-box],[data-how],[data-nudge]');
+  const t = ev.target.closest('[data-act],[data-ans],[data-commit],[data-day],[data-slot],[data-box],[data-how],[data-nudge]');
   if (!t) return;
   const d = t.dataset;
   if (d.ans) return answer(JSON.parse(d.ans));
@@ -723,13 +735,13 @@ document.addEventListener('click', async (ev) => {
     if (isNative && !(await remindersOn())) await askReminders();
     return toast(`We'll remind you ${fmt(d.commit.slice(0, 10))} at ${new Date('2000-01-01T' + d.commit.slice(11) + ':00').toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.`);
   }
-  if (d.method) { S.ui.plan = { method: d.method }; haptic(); return render(); }
   if (d.day) { S.ui.plan = { ...S.ui.plan, day: d.day }; S.ui.dayErr = null; haptic(); return render(); }
   if (d.slot) {
     S.ui.plan = { ...S.ui.plan, slot: d.slot };
     if (S.ui.plan.method === 'paper') { haptic(); return render(); }
     // In person: the place is the voting center, so the plan is done.
-    const { day, slot } = S.ui.plan;
+    const { slot } = S.ui.plan;
+    const day = S.ui.plan.method === 'eday' ? S.home.election.date : S.ui.plan.day;
     location.hash = '#/';
     await answer({ plan: { day, slot, how: 'in_person', placeId: voteCenter()?.id ?? null } });
     return planDone();
@@ -768,9 +780,20 @@ document.addEventListener('click', async (ev) => {
     case 'addr-no': S.ui.match = null; return render();
     case 'commit': S.ui.commit = true; return render();
     case 'plan-back': {
+      // One screen back: drop box -> time -> day -> the way to vote before this one.
       const p = S.ui.plan;
+      const { methods } = planOptions(S.home);
+      S.ui.dayErr = null; S.ui.allBoxes = false;
+      S.ui.plan = p.slot ? { method: p.method, day: p.day }
+        : p.day ? { method: p.method }
+        : { method: methods[Math.max(0, methods.indexOf(p.method) - 1)] };
+      return render();
+    }
+    case 'plan-next': {
+      const { methods } = planOptions(S.home);
       S.ui.dayErr = null;
-      S.ui.plan = p.slot && p.method !== 'eday' ? { method: p.method, day: p.day } : p.day && p.method !== 'eday' ? { method: p.method } : {};
+      S.ui.plan = { method: methods[methods.indexOf(S.ui.plan.method) + 1] || S.ui.plan.method };
+      haptic();
       return render();
     }
     case 'all-boxes': S.ui.allBoxes = true; return render();
