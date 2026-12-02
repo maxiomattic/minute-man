@@ -59,7 +59,7 @@ const CORS = {
 
 // v2 (Washington) runs with passwords: false: no password sign-up or sign-in, and every signed-in route
 // except sign-out needs a verified email (see src/auth.js). v1 (the Texas showcase and its tests) keeps passwords.
-export function createApp(db, { adminToken, seed, geocode = censusGeocode, media = sqliteMedia(db), version = 'dev', passwords = true, mailer = logMailer, testCodes = false, notify = null, label = '' } = {}) {
+export function createApp(db, { adminToken, seed, geocode = censusGeocode, media = sqliteMedia(db), version = 'dev', passwords = true, mailer = logMailer, testCodes = false, notify = null, label = '', debug = false } = {}) {
   const routes = [];
   const errors = errorReporter(db, { notify, label });
   const route = (method, pattern, handler, opts = {}) => {
@@ -882,7 +882,8 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
     if (String(e.message).includes('constraint')) return json(400, { error: e.message });
     console.error(e);
     await errors.server(e, req);
-    return json(500, { error: 'server error' });
+    // debug (previews only): say what broke. Production never does.
+    return json(500, { error: 'server error', ...(debug ? { detail: String(e?.stack || e).slice(0, 1000) } : {}) });
   }
 }
 

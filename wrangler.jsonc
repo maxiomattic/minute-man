@@ -18,6 +18,14 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CvasDb"] }],
   "vars": { "CVAS_REGION": "wa", "CVAS_ZONE": "America/Los_Angeles" },
   "observability": { "enabled": true },
+  // Branch previews (`scripts/release.sh --branch`): https://<branch>-minute-man.careride.workers.dev.
+  // Each gets its own Durable Object storage, so it never touches prod data. Same data and clock as preview.
+  "previews": {
+    "durable_objects": {
+      "bindings": [{ "name": "CVAS_DB", "class_name": "CvasDb" }]
+    },
+    "vars": { "CVAS_REGION": "wa", "CVAS_ZONE": "America/Los_Angeles", "CVAS_PREVIEW": "1", "CVAS_DEMO_DATE": "2026-10-20" }
+  },
   "env": {
     // Preview: the Nov 3, 2026 ballot, clock pinned to Oct 20, 2026.
     "preview": {

@@ -29,7 +29,7 @@ export class CvasDb extends DurableObject {
       // New error types send a phone alert (Simplepush) when the SIMPLEPUSH_TOKEN secret is set (prod only).
       const notify = env.SIMPLEPUSH_TOKEN ? simplepush(env.SIMPLEPUSH_TOKEN) : null;
       const label = env.CVAS_LABEL || (env.CVAS_PREVIEW === '1' ? 'preview' : '');
-      this.handle = createApp(this.db, { adminToken: env.CVAS_ADMIN_TOKEN, seed: wa ? (db) => seedWa(db, { preview: env.CVAS_PREVIEW === '1' }) : seed, media, version: this.version, passwords: !wa, mailer: workerMailer(env), testCodes: env.CVAS_PREVIEW === '1' && env.MAIL_TEST_CODES === '1', notify, label });
+      this.handle = createApp(this.db, { adminToken: env.CVAS_ADMIN_TOKEN, seed: wa ? (db) => seedWa(db, { preview: env.CVAS_PREVIEW === '1' }) : seed, media, version: this.version, passwords: !wa, mailer: workerMailer(env), testCodes: env.CVAS_PREVIEW === '1' && env.MAIL_TEST_CODES === '1', notify, label, debug: env.CVAS_PREVIEW === '1' });
       if (wa) return seedWa(this.db, { preview: env.CVAS_PREVIEW === '1' });
       const n = this.db.prepare('SELECT COUNT(*) n FROM users').get().n;
       // Always refresh reference data (jurisdictions, rules, sources); sample people only on an empty database.
@@ -83,7 +83,9 @@ export default {
     } catch (e) {
       console.error(e);
       reportWorkerError(e, request, env, ctx);
-      return new Response(JSON.stringify({ error: 'server error' }), { status: 500, headers: { 'content-type': 'application/json' } });
+      // Previews say what broke; production never does.
+      const detail = env.CVAS_PREVIEW === '1' ? { detail: String(e?.stack || e).slice(0, 1000) } : {};
+      return new Response(JSON.stringify({ error: 'server error', ...detail }), { status: 500, headers: { 'content-type': 'application/json' } });
     }
   },
 };
