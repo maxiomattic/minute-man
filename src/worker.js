@@ -12,6 +12,7 @@ import { r2Media, sqliteMedia } from './engine/feedposts.js';
 import { seed } from './seed.js';
 import { seedWa } from './seed-wa.js';
 import { configureClock } from './time.js';
+import { workerMailer } from './auth.js';
 
 export class CvasDb extends DurableObject {
   constructor(ctx, env) {
@@ -24,7 +25,7 @@ export class CvasDb extends DurableObject {
     const wa = env.CVAS_REGION === 'wa';
     this.ready = ctx.blockConcurrencyWhile(async () => {
       this.version = await env.ASSETS.fetch('https://assets/version.json').then((r) => r.ok ? r.json() : null).then((v) => v?.version || 'dev').catch(() => 'dev');
-      this.handle = createApp(this.db, { adminToken: env.CVAS_ADMIN_TOKEN, seed: wa ? (db) => seedWa(db, { preview: env.CVAS_PREVIEW === '1' }) : seed, media, version: this.version });
+      this.handle = createApp(this.db, { adminToken: env.CVAS_ADMIN_TOKEN, seed: wa ? (db) => seedWa(db, { preview: env.CVAS_PREVIEW === '1' }) : seed, media, version: this.version, passwords: !wa, mailer: workerMailer(env) });
       if (wa) return seedWa(this.db, { preview: env.CVAS_PREVIEW === '1' });
       const n = this.db.prepare('SELECT COUNT(*) n FROM users').get().n;
       // Always refresh reference data (jurisdictions, rules, sources); sample people only on an empty database.

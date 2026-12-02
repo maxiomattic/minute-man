@@ -128,7 +128,7 @@ export function remindersFor({ state, plan, user, place = null, today, now = new
 
 const fmtDay = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-export function v2Routes(route, { db, HttpError, bad, ballotFor, issueSession, hashPw, today, version }) {
+export function v2Routes(route, { db, HttpError, bad, ballotFor, today, version }) {
   for (const m of V2_MIGRATIONS) try { db.exec(m); } catch { /* already applied */ }
 
   const getReg = (uid) => db.prepare('SELECT status FROM registrations WHERE user_id=?').get(uid);
@@ -190,7 +190,7 @@ export function v2Routes(route, { db, HttpError, bad, ballotFor, issueSession, h
     const contests = election ? ballotFor(user, election) : [];
     return {
       version, today: d,
-      me: { id: user.id, name: user.name || '', homeLabel: user.home_label, jurisdictionId: user.jurisdiction_id || null, covered: !!rules.covered, saved: !user.guest, invite: inviteCode(db, user) },
+      me: { id: user.id, name: user.name || '', homeLabel: user.home_label, jurisdictionId: user.jurisdiction_id || null, covered: !!rules.covered, saved: !!user.email_verified, verified: !!user.email_verified, email: user.email, invite: inviteCode(db, user) },
       step: state.step, checklist: state.checklist, election: state.election, registration: state.regStatus,
       regCommit: user.reg_commit || null,
       plan,
@@ -221,31 +221,7 @@ export function v2Routes(route, { db, HttpError, bad, ballotFor, issueSession, h
     };
   }
 
-  // ---- account: made silently on first open; saving it with an email is optional ----
-  route('POST', '/api/v2/start', async ({ body }) => {
-    const id = Number(db.prepare(`INSERT INTO users (email, name, pw_hash, guest) VALUES (?, ?, ?, 1)`)
-      .run(`guest-${crypto.randomUUID()}@device.invalid`, '', await hashPw(crypto.randomUUID())).lastInsertRowid);
-    const ref = body.ref && db.prepare('SELECT id FROM users WHERE ref_code=?').get(String(body.ref).trim().toUpperCase());
-    if (ref && ref.id !== id) {
-      db.prepare('UPDATE users SET referred_by=? WHERE id=?').run(ref.id, id);
-      db.prepare(`INSERT OR IGNORE INTO friendships (a, b, status) VALUES (?,?,'accepted')`).run(ref.id, id);
-    }
-    const token = issueSession(id);
-    // Guests have no password to sign back in with, so their session lasts (years, not 30 days).
-    db.prepare('UPDATE sessions SET expires_at=? WHERE token=?').run(new Date(Date.now() + 5 * 365 * 86400000).toISOString(), token);
-    return { token };
-  }, { auth: false });
-
-  route('POST', '/api/v2/save', async ({ user, body }) => {
-    const email = String(body.email || '').trim().toLowerCase();
-    if (!/^\S+@\S+\.\S+$/.test(email)) throw bad('Enter your email address.');
-    if (String(body.password || '').length < 8) throw bad('Use at least 8 characters for your password.');
-    const other = db.prepare('SELECT id FROM users WHERE email=?').get(email);
-    if (other && other.id !== user.id) throw new HttpError(409, 'That email already has an account. Sign in with it instead.');
-    db.prepare('UPDATE users SET email=?, pw_hash=?, guest=0 WHERE id=?').run(email, await hashPw(body.password), user.id);
-    return { ok: true };
-  });
-
+  // Accounts: see src/auth.js (an email code, no passwords).
   route('GET', '/api/v2/home', ({ user }) => home(user));
 
   // One endpoint for every answer the flow collects. Returns the new Home so the app redraws once.

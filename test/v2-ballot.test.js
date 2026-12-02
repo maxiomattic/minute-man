@@ -14,24 +14,34 @@ const GEO = {
   'Spokane': { state: 'WA', county: 'Spokane County', place: 'Spokane', cd: '5', sldu: '3', sldl: '3' },
 };
 let handle;
+const mail = [];
 let db;
 before(async () => {
   configureClock({ zone: 'America/Los_Angeles', demoDate: '2026-10-20' });
   db = await openNodeDb(':memory:');
   await seedWa(db, { preview: true });
-  handle = createApp(db, { adminToken: 'adm', geocode: async (a) => GEO[a] || null, version: 'test' });
+  handle = createApp(db, { adminToken: 'adm', geocode: async (a) => GEO[a] || null, version: 'test', passwords: false, mailer: async (m) => mail.push(m) });
 });
-async function call(path, { method = 'GET', body, token } = {}) {
+async function call(path, { method = 'GET', body, token, ip = '10.0.0.1' } = {}) {
   const r = await handle(new Request('http://t/api' + path, {
-    method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
+    method, headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip, ...(token ? { authorization: 'Bearer ' + token } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   }));
   const j = await r.json();
   if (!r.ok) throw Object.assign(new Error(j.error), { status: r.status });
   return j;
 }
+// A new verified account: ask for a code, read it from the captured email, verify.
+let signups = 0;
+async function start(ref) {
+  const n = ++signups;
+  const email = `voter${n}@example.org`;
+  await call('/v2/code', { method: 'POST', body: { email }, ip: `10.1.0.${n}` });
+  const code = mail.findLast((m) => m.to === email).subject.slice(0, 6);
+  return (await call('/v2/verify', { method: 'POST', body: { email, code, ref } })).token;
+}
 async function homeAt(address) {
-  const { token } = await call('/v2/start', { method: 'POST', body: {} });
+  const token = await start();
   const a = await call('/me/address', { method: 'POST', token, body: { address } });
   return { a, h: await call('/v2/home', { token }) };
 }

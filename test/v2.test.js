@@ -13,29 +13,38 @@ const GEO = {
   '1 Main St, Atlanta, GA': { state: 'GA', county: 'Fulton County', place: 'Atlanta', cd: '5', sldu: '39', sldl: '58' },
 };
 let handle;
+const mail = [];
 before(async () => {
   configureClock({ zone: 'America/Los_Angeles', demoDate: '2026-12-01' });
   const db = await openNodeDb(':memory:');
   await seedWa(db);
-  handle = createApp(db, { adminToken: 'adm', geocode: async (a) => GEO[a] || null, version: '2.0.1' });
+  handle = createApp(db, { adminToken: 'adm', geocode: async (a) => GEO[a] || null, version: '2.0.1', passwords: false, mailer: async (m) => mail.push(m) });
 });
-async function call(path, { method = 'GET', body, token } = {}) {
+async function call(path, { method = 'GET', body, token, ip = '10.0.0.1' } = {}) {
   const r = await handle(new Request('http://t/api' + path, {
-    method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
+    method, headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip, ...(token ? { authorization: 'Bearer ' + token } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   }));
   const j = await r.json();
   if (!r.ok) throw Object.assign(new Error(j.error), { status: r.status });
   return j;
 }
-const start = async (ref) => (await call('/v2/start', { method: 'POST', body: { ref } })).token;
+// A new verified account: ask for a code, read it from the captured email, verify.
+let signups = 0;
+async function start(ref) {
+  const n = ++signups;
+  const email = `voter${n}@example.org`;
+  await call('/v2/code', { method: 'POST', body: { email }, ip: `10.1.0.${n}` });
+  const code = mail.findLast((m) => m.to === email).subject.slice(0, 6);
+  return (await call('/v2/verify', { method: 'POST', body: { email, code, ref } })).token;
+}
 
-test('first open: an account with no questions, then address is the first step', async () => {
+test('a new verified account with no address: address is the first step', async () => {
   const t = await start();
   const h = await call('/v2/home', { token: t });
   assert.equal(h.step, 'address');
   assert.equal(h.version, '2.0.1');
-  assert.equal(h.me.saved, false);
+  assert.equal(h.me.verified, true);
 });
 
 test('Benton County address: covered, drop boxes, next election Feb 9', async () => {
@@ -177,14 +186,6 @@ test('your people: invite code links two accounts, both see status (never picks)
   assert.deepEqual(h.people, [{ id: h.people[0].id, name: 'Sam', registered: true, plan: false, voted: false }]);
   const k = await call('/v2/home', { token: kid });
   assert.equal(k.people[0].name, 'Mom');
-});
-
-test('saving a guest account with an email lets you sign in elsewhere', async () => {
-  const t = await start();
-  await call('/v2/save', { method: 'POST', token: t, body: { email: 'v2@example.org', password: 'longenough' } });
-  const r = await call('/login', { method: 'POST', body: { email: 'v2@example.org', password: 'longenough' } });
-  assert.ok(r.token);
-  assert.equal((await call('/v2/home', { token: r.token })).me.saved, true);
 });
 
 test('devices report their version; admin can list them', async () => {

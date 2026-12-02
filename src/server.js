@@ -39,7 +39,8 @@ const media = {
 // The version the build stamped (www/version.json); 'dev' when serving web/ unbuilt.
 let version = 'dev';
 try { version = JSON.parse(await readFile(join(root, 'www', 'version.json'), 'utf8')).version || 'dev'; } catch {}
-const handle = createApp(db, { adminToken: process.env.CVAS_ADMIN_TOKEN, seed, media, version });
+// v2 has no passwords; sign-in codes are printed to this log instead of emailed.
+const handle = createApp(db, { adminToken: process.env.CVAS_ADMIN_TOKEN, seed, media, version, passwords: !wa });
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml',

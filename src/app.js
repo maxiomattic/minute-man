@@ -7,11 +7,13 @@ import { PUBLIC_URL, buildPosts, buildReminders } from './engine/posts.js';
 import { deleteUserPosts, postRoutes, sqliteMedia } from './engine/feedposts.js';
 import { eligibility, jurisdictionChain, rulesFor } from './rules.js';
 import { v2Routes } from './v2.js';
+import { SESSION_DAYS, authRoutes, logMailer } from './auth.js';
 
 class HttpError extends Error {
-  constructor(status, msg) {
+  constructor(status, msg, extra) {
     super(msg);
     this.status = status;
+    this.extra = extra;
   }
 }
 const bad = (msg) => new HttpError(400, msg);
@@ -54,14 +56,16 @@ const CORS = {
   'access-control-max-age': '86400',
 };
 
-export function createApp(db, { adminToken, seed, geocode = censusGeocode, media = sqliteMedia(db), version = 'dev' } = {}) {
+// v2 (Washington) runs with passwords: false: no password sign-up or sign-in, and every signed-in route
+// except sign-out needs a verified email (see src/auth.js). v1 (the Texas showcase and its tests) keeps passwords.
+export function createApp(db, { adminToken, seed, geocode = censusGeocode, media = sqliteMedia(db), version = 'dev', passwords = true, mailer = logMailer } = {}) {
   const routes = [];
   const route = (method, pattern, handler, opts = {}) => {
     const keys = [];
     const re = new RegExp(
       '^' + pattern.replace(/:(\w+)/g, (_, k) => (keys.push(k), '([^/]+)')) + '$',
     );
-    routes.push({ method, re, keys, handler, auth: opts.auth ?? true });
+    routes.push({ method, re, keys, handler, auth: opts.auth ?? true, unverifiedOk: !!opts.unverifiedOk });
   };
 
   const userPublic = (u) => ({
@@ -72,7 +76,8 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
 
   function issueSession(userId) {
     const token = b64url(rand(24));
-    const exp = new Date(Date.now() + 30 * 86400000).toISOString();
+    // A device that signed in stays signed in: a year, renewed as it's used (see handle()).
+    const exp = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
     db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)').run(token, userId, exp);
     return token;
   }
@@ -108,7 +113,7 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
   }
 
   // ---------- auth ----------
-  route('POST', '/api/signup', async ({ body }) => {
+  if (passwords) route('POST', '/api/signup', async ({ body }) => {
     const { email, name, password } = body;
     if (!email || !/^\S+@\S+$/.test(email)) throw bad('valid email required');
     if (!name) throw bad('name required');
@@ -137,7 +142,7 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
     return { name: u.name.split(/\s+/)[0] };
   }, { auth: false });
 
-  route('POST', '/api/login', async ({ body }) => {
+  if (passwords) route('POST', '/api/login', async ({ body }) => {
     const u = db.prepare('SELECT * FROM users WHERE email=?').get(String(body.email || '').toLowerCase());
     if (!u || !(await checkPw(String(body.password || ''), u.pw_hash))) throw new HttpError(401, 'wrong email or password');
     return { token: issueSession(u.id), user: userPublic(u) };
@@ -764,7 +769,8 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
 
   engagementRoutes(route, { db, HttpError, bad, upcomingElections, today, ballotFor, visibleActions });
   feedPosts = postRoutes(route, { db, HttpError, bad, media, today });
-  v2Routes(route, { db, HttpError, bad, ballotFor, issueSession, hashPw, today, version });
+  authRoutes(route, { db, HttpError, bad, issueSession, geocode, matchJurisdiction, mailer, today });
+  v2Routes(route, { db, HttpError, bad, ballotFor, today, version });
 
   if (seed) {
     route('POST', '/api/admin/reseed', async () => {
@@ -803,15 +809,21 @@ export function createApp(db, { adminToken, seed, geocode = censusGeocode, media
       if (r.auth === 'admin') {
         if (!adminToken || token !== adminToken) throw new HttpError(401, 'admin token required');
       } else if (r.auth) {
-        user = db.prepare(
-          `SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires_at > ?`,
-        ).get(token, new Date().toISOString());
+        const now = Date.now();
+        user = token && db.prepare(
+          `SELECT u.*, s.expires_at AS session_expires FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires_at > ?`,
+        ).get(token, new Date(now).toISOString());
         if (!user) throw new HttpError(401, 'sign in required');
+        // Sliding expiry: a session in use is pushed out to a year again (at most once a day).
+        if (Date.parse(user.session_expires) < now + (SESSION_DAYS - 1) * 86400000)
+          db.prepare('UPDATE sessions SET expires_at=? WHERE token=?').run(new Date(now + SESSION_DAYS * 86400000).toISOString(), token);
+        if (!passwords && !user.email_verified && !r.unverifiedOk) throw new HttpError(403, 'Confirm your email to keep going.', { verify: true });
       }
-      const out = await r.handler({ req, user, token, params, body, query: url.searchParams });
+      const ip = req.headers.get('cf-connecting-ip') || (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'local';
+      const out = await r.handler({ req, user, token, params, body, ip, query: url.searchParams });
       return out instanceof Response ? out : json(200, out); // images come back as a Response
     } catch (e) {
-      if (e instanceof HttpError) return json(e.status, { error: e.message });
+      if (e instanceof HttpError) return json(e.status, { error: e.message, ...e.extra });
       if (String(e.message).includes('constraint')) return json(400, { error: e.message });
       console.error(e);
       return json(500, { error: 'server error' });
