@@ -51,7 +51,7 @@ test('West Richland LD8: the Nov 2026 ballot, in order, with BCRP picks', async 
   const { a, h } = await homeAt('LD8 West Richland');
   assert.equal(a.jurisdictionId, 'wa-benton-ld8');
   assert.equal(h.me.covered, true); // Benton's rules reach the district through the parent chain
-  assert.equal(h.places.length, 12); // and so do its drop boxes
+  assert.equal(h.places.filter((p) => p.kind === 'dropbox').length, 12); // and so do its drop boxes
   assert.equal(h.election.id, 'wa-2026-11');
   assert.equal(h.election.date, '2026-11-03');
   assert.equal(h.election.regDeadline, '2026-10-26');

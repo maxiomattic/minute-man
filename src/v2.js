@@ -5,12 +5,14 @@
 import { jurisdictionChain, rulesFor } from './rules.js';
 import { localDay, utcAt } from './time.js';
 import { inviteCode } from './engine/ladder.js';
+import { SLOTS as PLAN_SLOTS, centerOpens, inPersonProblem } from '../web/plan.js';
 
 export const V2_MIGRATIONS = [
   'ALTER TABLE users ADD COLUMN guest INTEGER NOT NULL DEFAULT 0',
   // When the voter said they'd register ("tonight", "tomorrow"): we remind them at that moment.
   'ALTER TABLE users ADD COLUMN reg_commit TEXT',
-  // A voting plan: which day they'll fill in their ballot, what time of day, and how they'll return it.
+  // A voting plan: which day and time of day they'll vote, and how: in person at the voting center
+  // (how='in_person', place_id = the center), or the mailed ballot returned by drop box or mail.
   `CREATE TABLE IF NOT EXISTS vote_plans (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     election_id TEXT NOT NULL,
@@ -32,8 +34,8 @@ export const V2_MIGRATIONS = [
   )`,
 ];
 
-// Time of day a plan slot means, local time.
-export const SLOTS = { morning: [9, 0, 'Morning'], lunch: [12, 0, 'Lunch'], evening: [18, 30, 'Evening'] };
+// Time of day a plan slot means, local time (shared with the app: web/plan.js).
+export const SLOTS = PLAN_SLOTS;
 const PROOF_MIN = 3; // never show a neighborhood count smaller than this
 const addDays = (day, n) => new Date(Date.parse(day + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 const daysBetween = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000);
@@ -54,10 +56,13 @@ export function voterState({ user, reg, plan, voted, counted, election, rules, t
     id: election.id, name: election.name, date: election.date,
     regDeadline: election.registration_deadline, // online and mail
     ballotsOut: election.early_voting_start,      // WA: ballots are mailed ~18 days out; voting opens then
+    centerOpens: centerOpens(election.date, rules?.voteCenter), // in-person voting at the county voting center
     daysLeft: daysBetween(today, election.date),
   };
   const registered = regStatus === 'confirmed' || regStatus === 'submitted';
-  const canVote = e && e.ballotsOut ? today >= e.ballotsOut : !!e;
+  // In-person voters can vote once the voting center opens; everyone else once ballots are out.
+  const opens = e && (plan?.how === 'in_person' && e.centerOpens ? e.centerOpens : e.ballotsOut);
+  const canVote = e && opens ? today >= opens : !!e;
   let step;
   if (!user.jurisdiction_id) step = 'address';
   else if (regStatus === 'unknown') step = 'reg-ask';
@@ -82,7 +87,7 @@ export function voterState({ user, reg, plan, voted, counted, election, rules, t
  * The app cancels and re-schedules all of them each time Home loads, so finishing a step
  * silences its reminders. Times are local wall-clock in the deployment zone, sent as UTC.
  */
-export function remindersFor({ state, plan, user, today, now = new Date() }) {
+export function remindersFor({ state, plan, user, place = null, today, now = new Date() }) {
   const out = [];
   const add = (id, day, hour, minute, title, body) => {
     const at = utcAt(day, hour, minute).replace(' ', 'T') + 'Z';
@@ -99,15 +104,23 @@ export function remindersFor({ state, plan, user, today, now = new Date() }) {
         : 'Register online so your ballot comes in the mail. About 5 minutes.');
   }
   if (e && state.checklist.voted !== 'done' && ['plan', 'wait-ballot', 'vote', 'reg-in-person'].includes(s)) {
-    if (e.ballotsOut) add('ballot-out', addDays(e.ballotsOut, 2), 17, 30, 'Your ballot should be in your mailbox', plan ? `Your plan: fill it in ${fmtDay(plan.day)}.` : 'Open Minute Man to make your plan.');
+    const inPerson = plan?.how === 'in_person';
+    const where = place?.name || 'the voting center';
+    if (e.ballotsOut && !inPerson) add('ballot-out', addDays(e.ballotsOut, 2), 17, 30, 'Your ballot should be in your mailbox', plan ? `Your plan: fill it in ${fmtDay(plan.day)}.` : 'Open Minute Man to make your plan.');
     if (plan) {
       const [h, m] = SLOTS[plan.slot] || SLOTS.evening;
-      add('plan-day-before', addDays(plan.day, -1), 19, 0, 'Tomorrow: fill in your ballot', 'Your picks are ready in Minute Man.');
-      add('plan', plan.day, h, m, "It's time to vote", 'Grab your ballot. Your picks are in Minute Man.');
+      if (inPerson) {
+        add('plan-day-before', addDays(plan.day, -1), 19, 0, 'Tomorrow: vote in person', `${where}. Your picks are ready in Minute Man.`);
+        add('plan', plan.day, h, m, "It's time to vote", `Head to ${where}${place?.address ? `, ${place.address.split(',').slice(0, 2).join(',')}` : ''}. Your picks are in Minute Man.`);
+      } else {
+        add('plan-day-before', addDays(plan.day, -1), 19, 0, 'Tomorrow: fill in your ballot', 'Your picks are ready in Minute Man.');
+        add('plan', plan.day, h, m, "It's time to vote", 'Grab your ballot. Your picks are in Minute Man.');
+      }
     }
-    add('e-3', addDays(e.date, -3), 18, 0, `${e.name} is Tuesday`, plan ? 'Still have your ballot? Fill it in tonight.' : 'Make your plan and fill in your ballot.');
-    add('e-day', e.date, 9, 0, 'Election Day', 'Drop boxes close at 8 PM tonight.');
-    add('e-day-late', e.date, 17, 0, '3 hours left to vote', 'Drop boxes close at 8 PM. Mail is too late now: use a drop box.');
+    add('e-3', addDays(e.date, -3), 18, 0, `${e.name} is Tuesday`, !plan ? 'Make your plan and fill in your ballot.'
+      : inPerson ? `Haven't voted yet? ${where} is open until 8 PM Tuesday.` : 'Still have your ballot? Fill it in tonight.');
+    add('e-day', e.date, 9, 0, 'Election Day', inPerson ? `${where} is open until 8 PM tonight.` : 'Drop boxes close at 8 PM tonight.');
+    add('e-day-late', e.date, 17, 0, '3 hours left to vote', inPerson ? `${where} closes at 8 PM.` : 'Drop boxes close at 8 PM. Mail is too late now: use a drop box.');
   }
   if (s === 'counted' && plan?.votedAt) add('counted', addDays(plan.votedAt.slice(0, 10), 3), 18, 0, 'Check your ballot was counted', 'It takes 30 seconds on VoteWA.');
   return out.sort((a, b) => a.at.localeCompare(b.at));
@@ -133,6 +146,8 @@ export function v2Routes(route, { db, HttpError, bad, ballotFor, issueSession, h
     const chain = jurisdictionChain(db, user.jurisdiction_id);
     return db.prepare(`SELECT id, kind, name, address, lat, lng, hours FROM polling_places WHERE jurisdiction_id IN (${chain.map(() => '?').join(',')}) ORDER BY kind, name`).all(...chain);
   }
+
+  const placeRow = (id) => db.prepare('SELECT id, kind, name, address, hours FROM polling_places WHERE id=?').get(id) || null;
 
   function stateFor(user, d = today()) {
     const election = nextElection(db, user, d);
@@ -182,6 +197,7 @@ export function v2Routes(route, { db, HttpError, bad, ballotFor, issueSession, h
       rules: {
         registerUrl: rules.onlineRegistrationUrl || null, lookupUrl: rules.statusLookupUrl || null,
         registration: rules.registration || null, office: rules.office || null, voting: rules.voting || null,
+        voteCenter: rules.voteCenter || null,
       },
       places: places(user),
       ballot: {
@@ -201,7 +217,7 @@ export function v2Routes(route, { db, HttpError, bad, ballotFor, issueSession, h
       },
       people: people(user, election?.id ?? null),
       proof: proof(user, election?.id),
-      reminders: remindersFor({ state, plan, user, today: d }),
+      reminders: remindersFor({ state, plan, user, place: plan?.placeId ? placeRow(plan.placeId) : null, today: d }),
     };
   }
 
@@ -234,7 +250,7 @@ export function v2Routes(route, { db, HttpError, bad, ballotFor, issueSession, h
 
   // One endpoint for every answer the flow collects. Returns the new Home so the app redraws once.
   route('POST', '/api/v2/answer', ({ user, body }) => {
-    const { state, election } = stateFor(user);
+    const { state, election, rules } = stateFor(user);
     if ('name' in body) db.prepare('UPDATE users SET name=? WHERE id=?').run(String(body.name || '').trim().slice(0, 40), user.id);
     if (body.registration) {
       const ok = ['unknown', 'unsure', 'not_registered', 'submitted', 'confirmed'];
@@ -252,10 +268,18 @@ export function v2Routes(route, { db, HttpError, bad, ballotFor, issueSession, h
     }
     if (body.plan) {
       if (!election) throw bad('No election coming up.');
-      const { day, slot, how, placeId } = body.plan;
+      const { day, slot, how } = body.plan;
+      let { placeId } = body.plan;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day || '') || day > election.date) throw bad('Pick a day on or before Election Day.');
       if (!SLOTS[slot]) throw bad('Pick a time of day.');
-      if (!['dropbox', 'mail', 'in_person'].includes(how)) throw bad('Pick how you will return your ballot.');
+      if (!['dropbox', 'mail', 'in_person'].includes(how)) throw bad('Pick how you will vote.');
+      if (how === 'in_person') {
+        const problem = inPersonProblem(day, slot, election.date, rules.voteCenter);
+        if (problem) throw bad(problem);
+        const center = places(user).find((p) => p.kind === 'vote_center' && (placeId == null || p.id === placeId));
+        if (!center) throw bad('Pick a voting center.');
+        placeId = center.id;
+      }
       db.prepare(`INSERT INTO vote_plans (user_id, election_id, day, slot, how, place_id) VALUES (?,?,?,?,?,?)
         ON CONFLICT(user_id, election_id) DO UPDATE SET day=excluded.day, slot=excluded.slot, how=excluded.how, place_id=excluded.place_id, at=datetime('now')`)
         .run(user.id, election.id, day, slot, how, placeId ?? null);

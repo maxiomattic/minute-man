@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS polling_places (
   id INTEGER PRIMARY KEY,
   jurisdiction_id TEXT NOT NULL REFERENCES jurisdictions(id),
   precinct TEXT,
-  kind TEXT NOT NULL,                           -- polling | dropbox | early
+  kind TEXT NOT NULL,                           -- polling | dropbox | early | vote_center
   name TEXT NOT NULL,
   address TEXT NOT NULL,
   lat REAL, lng REAL,

@@ -45,7 +45,11 @@ Everything else waits until those three are rock solid.
 2. **Registered?** Yes / Not sure / No.
    - Not sure → VoteWA lookup (name + birth date) → "What did it say?"
    - No → VoteWA online registration (WA driver's license, ID or last 4 of SSN) → "Did you finish?" If not, "When will you?" and a reminder at that time.
-3. **Plan:** which day you'll fill in your ballot, what time of day, and where you'll return it (drop box or mail, no stamp needed). Then add it to your calendar or text it to someone.
+3. **Plan:** first, how you'll vote, in this order (the first is marked Recommended):
+   1. In person, early, at the county voting center (Benton County Elections Center, Kennewick): pick a weekday it's open, then a time.
+   2. Your paper ballot, early: pick a day, a time, then a drop box or mail (mail only a week or more out).
+   3. In person on Election Day: pick a time (until 8 PM).
+   Then add it to your calendar or text it to someone. In-person plans show the address, hours and directions, not envelope steps.
 4. **Reminders:** allow notifications. The server works out which reminders to send from your state; the phone schedules them on the device.
 5. **Home:** the next step as one big button; the checklist (Registered, Plan, Voted, Counted); a countdown; your ballot; your people.
 6. **Voted:** "I turned in my ballot" → a celebration → in 3 days, "Check it was counted" (VoteWA) → Counted ✓.

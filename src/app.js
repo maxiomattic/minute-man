@@ -831,7 +831,7 @@ export function ingest(db, data) {
       n.jurisdictions++;
     }
     for (const p of data.pollingPlaces || []) {
-      db.prepare('DELETE FROM polling_places WHERE jurisdiction_id=? AND name=?').run(p.jurisdictionId, p.name);
+      db.prepare('DELETE FROM polling_places WHERE jurisdiction_id=? AND name=? AND kind=?').run(p.jurisdictionId, p.name, p.kind || 'polling');
       db.prepare(
         'INSERT INTO polling_places (jurisdiction_id, precinct, kind, name, address, lat, lng, hours) VALUES (?,?,?,?,?,?,?,?)',
       ).run(p.jurisdictionId, p.precinct || null, p.kind, p.name, p.address, p.lat ?? null, p.lng ?? null, p.hours || null);

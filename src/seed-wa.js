@@ -41,7 +41,25 @@ export const BENTON_RULES = {
     hours: 'Monday to Friday, 8:30 AM to 4:30 PM',
     url: 'https://www.bentoncountywa.gov/elections',
   },
+  // In-person voting at the county's voting center (RCW 29A.40.160). The county lists it as open
+  // 20 days before each election (accessibility page). It doesn't post voting hours, so these are
+  // the elections office's hours (SOS county list: M-F 8:30-4:30); Election Day runs to 8 PM by law.
+  voteCenter: {
+    opensDaysBefore: 20,
+    weekdaysOnly: true,
+    open: '08:30', close: '16:30', electionDayClose: '20:00',
+    hours: 'Weekdays 8:30 AM to 4:30 PM, Election Day until 8 PM.',
+    hoursConfirmed: false,
+    hoursNote: 'The county hasn\'t posted these yet. Call 509-736-3085 to check.',
+    phone: '509-736-3085',
+    alsoNote: 'Closer to Prosser? The Prosser Courthouse (620 Market St) takes voters by appointment: 509-786-5620.',
+  },
 };
+
+// Where you can vote in person. Building F per the county's accessibility page and the SOS county list.
+const VOTE_CENTERS = [
+  ['Benton County Elections Center', '7122 W Okanogan Pl, Building F', 'Kennewick 99336', 46.22177, -119.2171],
+];
 
 // [name, street, city zip, drive-up, lat, lng]
 const DROP_BOXES = [
@@ -85,10 +103,16 @@ export function waData() {
         rules: { match: { state: 'WA', county: 'Benton County', sldu: String(ld) } },
       })),
     ],
-    pollingPlaces: DROP_BOXES.map(([name, street, cityZip, drive, lat, lng]) => ({
-      jurisdictionId: 'wa-benton', kind: 'dropbox', name, address: `${street}, ${cityZip.replace(/ (\d{5})$/, ', WA $1')}`,
-      lat, lng, hours: `Open 20 days before each election until 8 PM on Election Day${drive ? '. Drive-up' : ''}`,
-    })),
+    pollingPlaces: [
+      ...DROP_BOXES.map(([name, street, cityZip, drive, lat, lng]) => ({
+        jurisdictionId: 'wa-benton', kind: 'dropbox', name, address: `${street}, ${cityZip.replace(/ (\d{5})$/, ', WA $1')}`,
+        lat, lng, hours: `Open 20 days before each election until 8 PM on Election Day${drive ? '. Drive-up' : ''}`,
+      })),
+      ...VOTE_CENTERS.map(([name, street, cityZip, lat, lng]) => ({
+        jurisdictionId: 'wa-benton', kind: 'vote_center', name, address: `${street}, ${cityZip.replace(/ (\d{5})$/, ', WA $1')}`,
+        lat, lng, hours: BENTON_RULES.voteCenter.hours,
+      })),
+    ],
     elections: WA_ELECTIONS,
   };
 }

@@ -5,6 +5,7 @@ import { createApp } from '../src/app.js';
 import { seedWa } from '../src/seed-wa.js';
 import { configureClock } from '../src/time.js';
 import { remindersFor, voterState } from '../src/v2.js';
+import { earlyDays, methodOf, slotsFor } from '../web/plan.js';
 
 const GEO = {
   '3100 Belmont Blvd, West Richland, WA': { state: 'WA', county: 'Benton County', place: 'West Richland', cd: '4', sldu: '8', sldl: '8', lat: 46.27, lng: -119.37 },
@@ -47,7 +48,11 @@ test('Benton County address: covered, drop boxes, next election Feb 9', async ()
   assert.equal(h.step, 'reg-ask');
   assert.equal(h.election.date, '2027-02-09');
   assert.equal(h.election.regDeadline, '2027-02-01');
-  assert.equal(h.places.length, 12);
+  assert.equal(h.places.filter((p) => p.kind === 'dropbox').length, 12);
+  const center = h.places.find((p) => p.kind === 'vote_center');
+  assert.match(center.address, /7122 W Okanogan Pl, Building F, Kennewick/);
+  assert.equal(h.election.centerOpens, '2027-01-20'); // 20 days before Feb 9
+  assert.equal(h.rules.voteCenter.hoursConfirmed, false);
   assert.match(h.rules.registerUrl, /votewa/);
   assert.equal(h.ballot.ready, false);
 });
@@ -82,6 +87,67 @@ test('the flow: not sure -> not registered -> committed -> registered -> plan ->
   const plan = h.reminders.find((r) => r.id === 'plan');
   assert.equal(plan.at, '2027-01-30T17:00:00.000Z'.replace('.000', '')); // 9 AM Pacific
   await assert.rejects(call('/v2/answer', { method: 'POST', token: t, body: { voted: true } }), /Ballots go out/);
+});
+
+test('in person early: only days and times the voting center is open; reminders give the place', async () => {
+  const t = await start();
+  await call('/me/address', { method: 'POST', token: t, body: { address: '3100 Belmont Blvd, West Richland, WA' } });
+  let h = await call('/v2/answer', { method: 'POST', token: t, body: { registration: 'confirmed' } });
+  const plan = (day, slot) => call('/v2/answer', { method: 'POST', token: t, body: { plan: { day, slot, how: 'in_person' } } });
+  await assert.rejects(plan('2027-01-19', 'morning'), /not open that day/); // before it opens
+  await assert.rejects(plan('2027-01-23', 'morning'), /not open that day/); // Saturday
+  await assert.rejects(plan('2027-01-26', 'evening'), /closed at that time/); // closes 4:30
+  h = await plan('2027-01-20', 'afternoon');
+  const center = h.places.find((p) => p.kind === 'vote_center');
+  assert.equal(h.plan.how, 'in_person');
+  assert.equal(h.plan.placeId, center.id);
+  assert.equal(h.step, 'wait-ballot'); // Dec 1: not open yet
+  const ids = h.reminders.map((r) => r.id);
+  assert.ok(!ids.includes('ballot-out'), 'no mailbox reminder for in-person voters');
+  const r = h.reminders.find((x) => x.id === 'plan');
+  assert.equal(r.at, '2027-01-20T23:00:00Z'); // 3 PM Pacific
+  assert.match(r.body, /Benton County Elections Center/);
+  assert.match(h.reminders.find((x) => x.id === 'e-day').body, /open until 8 PM/);
+  assert.ok(!h.reminders.some((x) => /Drop box|drop box|mailbox/.test(x.body)));
+});
+
+test('in person on Election Day: evening allowed until 8 PM', async () => {
+  const t = await start();
+  await call('/me/address', { method: 'POST', token: t, body: { address: '3100 Belmont Blvd, West Richland, WA' } });
+  await call('/v2/answer', { method: 'POST', token: t, body: { registration: 'confirmed' } });
+  const h = await call('/v2/answer', { method: 'POST', token: t, body: { plan: { day: '2027-02-09', slot: 'evening', how: 'in_person' } } });
+  assert.equal(h.plan.day, '2027-02-09');
+  assert.equal(h.reminders.find((x) => x.id === 'plan').at, '2027-02-10T02:30:00Z'); // 6:30 PM Pacific
+});
+
+test('outside Benton (no voting center known): in-person plans are refused', async () => {
+  const t = await start();
+  await call('/me/address', { method: 'POST', token: t, body: { address: '1 Main St, Spokane, WA' } });
+  await call('/v2/answer', { method: 'POST', token: t, body: { registration: 'confirmed' } });
+  await assert.rejects(call('/v2/answer', { method: 'POST', token: t, body: { plan: { day: '2027-07-20', slot: 'morning', how: 'in_person' } } }), /voting center/);
+});
+
+test('in-person voters can mark voted once the center opens, before ballots go out', () => {
+  const election = { id: 'e', name: 'February Special Election', date: '2027-02-09', registration_deadline: '2027-02-01', early_voting_start: '2027-01-22' };
+  const rules = { voteCenter: { opensDaysBefore: 20 } };
+  const base = { user: { jurisdiction_id: 'wa-benton' }, reg: { status: 'confirmed' }, voted: null, counted: null, election, rules, today: '2027-01-20' };
+  assert.equal(voterState({ ...base, plan: { day: '2027-01-20', slot: 'morning', how: 'in_person' } }).step, 'vote');
+  assert.equal(voterState({ ...base, plan: { day: '2027-01-30', slot: 'morning', how: 'dropbox' } }).step, 'wait-ballot');
+});
+
+test('plan rules: early days skip weekends; slots follow center hours', () => {
+  const vc = { opensDaysBefore: 20, weekdaysOnly: true, open: '08:30', close: '16:30', electionDayClose: '20:00' };
+  const days = earlyDays('2027-02-09', vc, '2027-01-01');
+  assert.equal(days[0], '2027-01-20');
+  assert.equal(days.at(-1), '2027-02-08');
+  assert.ok(!days.includes('2027-01-23') && !days.includes('2027-01-24'));
+  assert.equal(days.length, 14);
+  assert.deepEqual(slotsFor('early', '2027-01-20', '2027-02-09', vc), ['morning', 'lunch', 'afternoon']);
+  assert.deepEqual(slotsFor('eday', '2027-02-09', '2027-02-09', vc), ['morning', 'lunch', 'afternoon', 'evening']);
+  assert.deepEqual(slotsFor('paper', '2027-01-30', '2027-02-09', null), ['morning', 'lunch', 'evening']);
+  assert.equal(methodOf({ how: 'in_person', day: '2027-02-09' }, '2027-02-09'), 'eday');
+  assert.equal(methodOf({ how: 'in_person', day: '2027-02-01' }, '2027-02-09'), 'early');
+  assert.equal(methodOf({ how: 'mail', day: '2027-02-01' }, '2027-02-09'), 'paper');
 });
 
 test('voted -> counted, and the step and reminders follow', () => {
